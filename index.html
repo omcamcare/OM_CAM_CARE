@@ -1996,6 +1996,23 @@
      </div>
    </div>`;
  })()}
+ <div class="bg-white border-2 border-amber-300 rounded-xl p-3.5 space-y-3 shadow-sm">
+   <div class="flex flex-wrap items-center justify-between gap-2">
+     <div class="font-bold text-sm text-amber-900"><i data-lucide="wallet" class="w-4 h-4 inline-block mr-1"></i> Discount / Payment Update (डिस्काउंट और पेमेंट अपडेट)</div>
+     <span class="text-[10px] text-amber-800">OTP से पहले अपडेट करें</span>
+   </div>
+   ${(() => { const _bill = getJobBillNumbers(job); const _rep = DB.repairs[job.id] || {}; return `
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+     <label class="font-semibold text-slate-700">Repair Amount (₹)<input id="ready-fb-base" type="number" min="0" value="${_bill.base}" oninput="refreshReadyPaymentPreview('${job.id}')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 font-bold" /></label>
+     <label class="font-semibold text-slate-700">GST % (Optional)<select id="ready-fb-gst" onchange="refreshReadyPaymentPreview('${job.id}')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 font-bold">${[0,5,12,18,28].map(g=>`<option value="${g}" ${_bill.gstPct===g?'selected':''}>${g===0?'No GST (0%)':'GST '+g+'%'}</option>`).join('')}</select></label>
+     <label class="font-semibold text-slate-700">Discount (₹) – Optional<input id="ready-fb-discount" type="number" min="0" value="${Number(_rep.discountAmount||0)}" placeholder="0" oninput="refreshReadyPaymentPreview('${job.id}')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 font-bold" /></label>
+     <label class="font-semibold text-slate-700">आज प्राप्त पेमेंट (₹) – Optional<input id="ready-fb-paid" type="number" min="0" value="${Number(_rep.deliveryPaidAmount||0)}" placeholder="0" oninput="refreshReadyPaymentPreview('${job.id}')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 font-bold" /></label>
+     <label class="font-semibold text-slate-700">Payment Mode<select id="ready-fb-mode" onchange="refreshReadyPaymentPreview('${job.id}')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 font-bold">${['Cash','UPI','Bank Transfer','Card','Other'].map(x=>`<option value="${x}" ${(_rep.deliveryPaymentMode||'Cash')===x?'selected':''}>${x}</option>`).join('')}</select></label>
+   </div>
+   <div id="ready-payment-preview" class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs">${(() => { const _t=Math.max(0,_bill.base+_bill.gstAmt-Number(_rep.discountAmount||0)); const _a=Number(job.advanceAmount||0); const _p=Math.min(Math.max(0,_t-_a),Number(_rep.deliveryPaidAmount||0)); return `<div class="flex justify-between"><span>Repair + GST − Discount</span><strong>${formatINR(_t)}</strong></div><div class="flex justify-between mt-1"><span>पहले जमा एडवांस</span><strong>− ${formatINR(_a)}</strong></div><div class="flex justify-between mt-1"><span>आज प्राप्त पेमेंट</span><strong>− ${formatINR(_p)}</strong></div><div class="flex justify-between border-t border-amber-300 pt-2 mt-2 font-bold text-sm"><span>बाकी बकाया राशि</span><strong>${formatINR(Math.max(0,_t-_a-_p))}</strong></div>`; })()}</div>
+   <button type="button" onclick="saveReadyPaymentUpdate('${job.id}')" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"><i data-lucide="save" class="w-4 h-4 inline-block mr-1"></i> Save Discount / Payment Update</button>
+   `; })()}
+ </div>
  <div class="bg-white border border-emerald-200 rounded-xl p-3 text-xs text-slate-700">
  <div class="font-semibold text-emerald-900 mb-1">Prefilled Ready Message:</div>
  <p class="leading-relaxed whitespace-pre-line">${esc(readyMsg)}</p>
@@ -4453,6 +4470,29 @@
  return { base, gstPct, gstAmt, grandTotal, advance, balance, workDone: rep.workDone || job.complaint || '' };
  }
 
+ function readReadyPaymentInputs(jobId) {
+   const job = DB.jobs.find(j => j.id === jobId); if (!job) return null;
+   const base = Math.max(0, Number(document.getElementById('ready-fb-base')?.value || 0));
+   const gstPct = Number(document.getElementById('ready-fb-gst')?.value || 0);
+   const gstAmt = Math.round(base * gstPct / 100);
+   const discount = Math.min(base + gstAmt, Math.max(0, Number(document.getElementById('ready-fb-discount')?.value || 0)));
+   const grandTotal = Math.max(0, base + gstAmt - discount);
+   const advance = Number(job.advanceAmount || 0);
+   const paidNow = Math.min(Math.max(0, grandTotal - advance), Math.max(0, Number(document.getElementById('ready-fb-paid')?.value || 0)));
+   return {job,base,gstPct,gstAmt,discount,grandTotal,advance,paidNow,balance:Math.max(0,grandTotal-advance-paidNow),mode:document.getElementById('ready-fb-mode')?.value||'Cash'};
+ }
+ function refreshReadyPaymentPreview(jobId) {
+   const d=readReadyPaymentInputs(jobId), box=document.getElementById('ready-payment-preview'); if(!d||!box)return;
+   box.innerHTML=`<div class="flex justify-between"><span>Repair + GST − Discount</span><strong>${formatINR(d.grandTotal)}</strong></div><div class="flex justify-between mt-1"><span>पहले जमा एडवांस</span><strong>− ${formatINR(d.advance)}</strong></div><div class="flex justify-between mt-1"><span>आज प्राप्त पेमेंट (${esc(d.mode)})</span><strong>− ${formatINR(d.paidNow)}</strong></div><div class="flex justify-between border-t border-amber-300 pt-2 mt-2 font-bold text-sm"><span>बाकी बकाया राशि</span><strong>${formatINR(d.balance)}</strong></div>`;
+ }
+ function saveReadyPaymentUpdate(jobId) {
+   const d=readReadyPaymentInputs(jobId); if(!d)return;
+   if(d.balance>0 && !window.confirm(`इस बिल में ${formatINR(d.balance)} बकाया है। क्या बकाया रहने देकर सेव करना चाहते हैं?`))return;
+   if(!DB.repairs[jobId]) DB.repairs[jobId]={jobId,workDone:d.job.complaint||'',partsUsed:'',remarks:'',completionDate:todayISO()};
+   Object.assign(DB.repairs[jobId],{baseAmount:d.base,gstPercent:d.gstPct,gstAmount:d.gstAmt,discountAmount:d.discount,deliveryPaidAmount:d.paidNow,deliveryPaymentMode:d.mode,finalAmount:d.grandTotal});
+   saveDB(); toast('Discount / Payment Update सेव हो गया'); renderApp();
+ }
+
  function openFinalBillModal(jobId, includeReviewDefault = false) {
  const job = DB.jobs.find(j => j.id === jobId);
  if (!job) return;
@@ -4831,6 +4871,25 @@
  }
  const mode = state.reportMode === 'ADV_DEL' ? 'ADV_DEL' : 'DELIVERED';
  const periodView = state.reportPeriod === 'DAILY' ? 'DAILY' : (state.reportPeriod === 'MONTHLY' ? 'MONTHLY' : '');
+ if (periodView === 'DAILY') {
+   const selectedDate = state.reportDate || todayISO();
+   const mode = state.reportMode === 'ADV_DEL' ? 'ADV_DEL' : 'DELIVERED';
+   const dailyRows = (DB.jobs || []).map(j => {
+     const del=DB.deliveries?.[j.id]||{}, rep=DB.repairs?.[j.id]||{}, cust=getCustomer(j.customerId);
+     const delivered=j.status===STATUS.DELIVERED || j.status===STATUS.DELIVERED_UNREPAIRED;
+     const dt=delivered ? String(del.deliveredAt||rep.completionDate||j.bookingDate||'').slice(0,10) : String(j.bookingDate||'').slice(0,10);
+     const adv=Number(j.advanceAmount||0), paid=Number(rep.deliveryPaidAmount||0);
+     const final=Number(rep.finalAmount||DB.estimates?.[j.id]?.finalAgreed||DB.estimates?.[j.id]?.finalEstimate||0);
+     const eligible=mode==='DELIVERED' ? delivered : (delivered || adv>0);
+     const revenue=delivered ? (j.status===STATUS.DELIVERED_UNREPAIRED ? Number(del.handlingChargeDeducted||Math.max(0,adv-Number(del.refundAmount||0))) : final) : adv;
+     return {j,cust,del,rep,dt,adv,paid,final,revenue,eligible};
+   }).filter(x=>x.eligible && x.dt===selectedDate).sort((a,b)=>String(a.j.id).localeCompare(String(b.j.id)));
+   const sum=(k)=>dailyRows.reduce((a,x)=>a+Number(x[k]||0),0);
+   return `<div class="fade-in space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl sm:text-2xl font-bold text-brand-900">Daily Report / डेली रिपोर्ट</h1><p class="text-xs text-slate-500">सिर्फ चुनी हुई तारीख के जॉब और पेमेंट का पूरा विवरण</p></div><div class="flex gap-1.5"><button onclick="state.reportMode='DELIVERED';renderApp()" class="px-3 py-2 rounded-lg text-xs font-bold border ${mode==='DELIVERED'?'bg-brand-900 text-white':'bg-white'}">Delivered Only</button><button onclick="state.reportMode='ADV_DEL';renderApp()" class="px-3 py-2 rounded-lg text-xs font-bold border ${mode==='ADV_DEL'?'bg-brand-900 text-white':'bg-white'}">Advance + Delivered</button></div></div>
+   <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-3"><label class="text-xs font-bold text-slate-700">रिपोर्ट की तारीख <input type="date" value="${selectedDate}" onchange="state.reportDate=this.value;renderApp()" class="block mt-1 border border-slate-300 rounded-lg px-3 py-2" /></label><div class="text-xs text-slate-500">इस तारीख के अलावा किसी दूसरे दिन का रिकॉर्ड शामिल नहीं होगा।</div></div>
+   <div class="grid grid-cols-2 sm:grid-cols-4 gap-2"><div class="bg-brand-900 text-white rounded-xl p-3"><div class="text-[11px]">Jobs</div><div class="text-xl font-bold">${dailyRows.length}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">आज की Revenue</div><div class="text-lg font-bold text-emerald-700">${formatINR(sum('revenue'))}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">Advance</div><div class="text-lg font-bold">${formatINR(sum('adv'))}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">आज प्राप्त पेमेंट</div><div class="text-lg font-bold">${formatINR(sum('paid'))}</div></div></div>
+   <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-3"><h2 class="font-bold text-sm text-brand-900">${formatDate(selectedDate)} — Full Job Details</h2><div class="overflow-x-auto"><table class="w-full text-xs text-left min-w-[1050px]"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-2">Job ID</th><th class="p-2">Customer Name</th><th class="p-2">Contact Number</th><th class="p-2">Equipment</th><th class="p-2">Booking Date</th><th class="p-2">Delivery Date</th><th class="p-2 text-right">Final Bill</th><th class="p-2 text-right">Advance</th><th class="p-2 text-right">Paid Now</th><th class="p-2 text-right">Outstanding</th><th class="p-2 text-right">Daily Revenue</th></tr></thead><tbody>${dailyRows.length?dailyRows.map(x=>`<tr class="border-b border-slate-100"><td class="p-2 font-bold">${esc(x.j.id)}</td><td class="p-2">${esc(x.cust.name||'')}</td><td class="p-2">${esc(x.cust.mobile||'')}</td><td class="p-2">${esc((x.j.brand||'')+' '+(x.j.model||''))}</td><td class="p-2">${formatDate(x.j.bookingDate)}</td><td class="p-2">${x.del.deliveredAt?formatDate(String(x.del.deliveredAt).slice(0,10)):'—'}</td><td class="p-2 text-right">${formatINR(x.final)}</td><td class="p-2 text-right">${formatINR(x.adv)}</td><td class="p-2 text-right">${formatINR(x.paid)}</td><td class="p-2 text-right font-bold text-rose-700">${formatINR(Math.max(0,x.final-x.adv-x.paid))}</td><td class="p-2 text-right font-bold text-emerald-700">${formatINR(x.revenue)}</td></tr>`).join(''):`<tr><td colspan="11" class="p-6 text-center text-slate-500">इस तारीख के लिए कोई जॉब रिकॉर्ड नहीं मिला।</td></tr>`}</tbody></table></div><p class="text-[10px] text-slate-500">Daily Report में केवल ${formatDate(selectedDate)} के रिकॉर्ड दिखाए गए हैं। Monthly, yearly और दूसरे दिनों का डेटा इस स्क्रीन में शामिल नहीं है।</p></div></div>`;
+ }
  const now = new Date();
  const months = [];
  for (let i = 11; i >= 0; i--) {
@@ -4916,7 +4975,7 @@
  <div class="flex flex-wrap items-center justify-between gap-3">
  <div>
  <h1 class="text-xl sm:text-2xl font-bold text-brand-900">Revenue Reports / कमाई ग्राफ <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 ml-1">Admin Only</span></h1>
- <p class="text-xs text-slate-500 mt-0.5">Monthly & Yearly Repair Revenue vs. Parts Purchase Cost</p>
+ <p class="text-xs text-slate-500 mt-0.5">Monthly & Yearly Repair Revenue vs. Parts Purchase Cost (Daily Report में केवल चुनी हुई तारीख का विवरण)</p>
  </div>
  <div class="flex gap-1.5">
  <button onclick="state.reportMode='DELIVERED'; renderApp()" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${mode === 'DELIVERED' ? 'bg-brand-900 text-white border-brand-900' : 'bg-white text-slate-700 border-slate-200'}">Delivered Only</button>

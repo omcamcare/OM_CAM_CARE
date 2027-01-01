@@ -3,7 +3,7 @@
 <head>
  <meta charset="UTF-8" />
  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
- <title>OM CAM CARE v1.0 – Job Booking, Billing, Day Book & Inventory</title>
+ <title>OM CAM CARE v1.1 – Job Booking, Billing, Day Book & Inventory</title>
  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -206,7 +206,7 @@
  <div class="w-14 h-14 mx-auto rounded-2xl bg-white/10 flex items-center justify-center mb-3 border border-white/20">
  <i data-lucide="camera" class="w-7 h-7 text-white"></i>
  </div>
- <h1 class="text-xl font-bold tracking-tight">OM CAM CARE <span class="inline-block ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 align-middle">v1.0</span></h1>
+ <h1 class="text-xl font-bold tracking-tight">OM CAM CARE <span class="inline-block ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 align-middle">v1.1</span></h1>
  <p class="text-xs text-blue-200 mt-1">Camera Repair Service · जॉब बुकिंग व डिलीवरी मैनेजमेंट</p>
  </div>
  <form id="login-form" class="p-7 space-y-4">
@@ -241,7 +241,7 @@
  <i data-lucide="camera" class="w-5 h-5"></i>
  </div>
  <div class="min-w-0">
- <div class="font-bold text-sm tracking-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.0</span></div>
+ <div class="font-bold text-sm tracking-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.1</span></div>
  <div class="text-[11px] text-blue-200 truncate">Job & Delivery System</div>
  </div>
  </div>
@@ -265,7 +265,7 @@
  <i data-lucide="camera" class="w-4 h-4"></i>
  </div>
  <div class="min-w-0">
- <div class="font-bold text-sm leading-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.0</span></div>
+ <div class="font-bold text-sm leading-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.1</span></div>
  <div class="text-[10px] text-blue-200 truncate" id="mobile-header-subtitle">Dashboard</div>
  </div>
  </div>
@@ -373,7 +373,7 @@
  'DELIVERED – UNREPAIRED': { label: 'Delivered – Unrepaired', hi: 'बिना रिपेयर वापसी', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' }
  };
 
- const APP_VERSION = 'v1.0';
+ const APP_VERSION = 'v1.1';
  const DEFAULT_SETTINGS = {
  businessName: 'OM CAM CARE',
  tagline: 'Camera Repair Service',
@@ -2489,7 +2489,7 @@
  return `
  <div class="fade-in max-w-4xl mx-auto space-y-5">
  <div>
- <h1 class="text-xl sm:text-2xl font-bold text-brand-900 flex items-center gap-2"><span>Settings / सेटिंग्स</span><span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">v1.0</span></h1>
+ <h1 class="text-xl sm:text-2xl font-bold text-brand-900 flex items-center gap-2"><span>Settings / सेटिंग्स</span><span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">v1.1</span></h1>
  <p class="text-xs text-slate-500 mt-0.5">Configure shop details, central Terms & Conditions, staff login, WhatsApp API & data backup.</p>
  </div>
 
@@ -4481,6 +4481,10 @@
  ${[0, 5, 12, 18, 28].map(g => `<option value="${g}" ${b.gstPct === g ? 'selected' : ''}>${g === 0 ? 'No GST (0%)' : 'GST ' + g + '%'}</option>`).join('')}
  </select>
  </div>
+ <div>
+ <label class="block font-semibold text-slate-600 mb-1">Discount (₹) – Optional</label>
+ <input id="fb-discount" type="number" min="0" value="0" oninput="refreshFinalBillPreview()" placeholder="0" class="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 font-bold" />
+ </div>
  </div>
  <label class="flex flex-wrap items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer select-none">
  <input id="fb-include-review" type="checkbox" ${includeReviewDefault && revUrl ? 'checked' : ''} onchange="refreshFinalBillPreview()" class="w-4 h-4 accent-emerald-600 rounded" />
@@ -4521,12 +4525,14 @@
  const base = Math.max(0, Number(document.getElementById('fb-base')?.value || 0));
  const gstPct = Number(document.getElementById('fb-gst')?.value || 0);
  const gstAmt = Math.round((base * gstPct) / 100);
- const grandTotal = base + gstAmt;
+ const grossTotal = base + gstAmt;
+ const discount = Math.min(grossTotal, Math.max(0, Number(document.getElementById('fb-discount')?.value || 0)));
+ const grandTotal = Math.max(0, grossTotal - discount);
  const advance = Number(job.advanceAmount || 0);
  const balance = Math.max(0, grandTotal - advance);
  const includeRev = Boolean(document.getElementById('fb-include-review')?.checked);
  const revUrl = (DB.settings.googleReviewUrl || '').trim();
- return { job, cust: getCustomer(job.customerId), base, gstPct, gstAmt, grandTotal, advance, balance, includeRev, revUrl };
+ return { job, cust: getCustomer(job.customerId), base, gstPct, gstAmt, grossTotal, discount, grandTotal, advance, balance, includeRev, revUrl };
  }
 
  function refreshFinalBillPreview() {
@@ -4549,6 +4555,7 @@
  <div class="space-y-1 text-[11px] border-t border-slate-200 pt-2">
  <div class="flex justify-between"><span>Repair Amount</span><span>${formatINR(d.base)}</span></div>
  ${d.gstPct > 0 ? `<div class="flex justify-between text-indigo-700"><span>GST (${d.gstPct}%)</span><span>+ ${formatINR(d.gstAmt)}</span></div>` : ''}
+ ${d.discount > 0 ? `<div class="flex justify-between text-rose-700"><span>Discount</span><span>- ${formatINR(d.discount)}</span></div>` : ''}
  <div class="flex justify-between font-bold text-sm text-brand-900 border-t border-slate-200 pt-1"><span>Grand Total</span><span>${formatINR(d.grandTotal)}</span></div>
  <div class="flex justify-between text-emerald-700"><span>Advance Paid (${esc(d.job.advanceMode || 'Cash')})</span><span>- ${formatINR(d.advance)}</span></div>
  <div class="flex justify-between font-bold text-slate-900"><span>Balance</span><span>${formatINR(d.balance)}</span></div>
@@ -4557,24 +4564,30 @@
  `;
  }
 
- function saveFinalBillNumbers() {
+ function saveFinalBillNumbers(skipDueConfirm = false) {
  const d = readFinalBillInputs();
- if (!d) return;
+ if (!d) return false;
+ if (!skipDueConfirm && d.balance > 0) {
+   const proceed = window.confirm(`इस बिल में ${formatINR(d.balance)} बकाया है। क्या बिना पूरी पेमेंट लिए भी बिल सेव / शेयर करना चाहते हैं?\n\nOK = बकाया रहने दें और आगे बढ़ें\nCancel = वापस जाकर पेमेंट/डिस्काउंट जाँचें`);
+   if (!proceed) return false;
+ }
  if (!DB.repairs[d.job.id]) {
  DB.repairs[d.job.id] = { jobId: d.job.id, workDone: d.job.complaint || '', partsUsed: '', remarks: '', completionDate: todayISO() };
  }
  DB.repairs[d.job.id].baseAmount = d.base;
  DB.repairs[d.job.id].gstPercent = d.gstPct;
  DB.repairs[d.job.id].gstAmount = d.gstAmt;
+ DB.repairs[d.job.id].discountAmount = d.discount || 0;
  DB.repairs[d.job.id].finalAmount = d.grandTotal;
  saveDB();
  toast('Final Bill / GST saved!');
  renderApp();
+ return true;
  }
 
  function buildFinalBillPDFDoc(d) {
  if (!window.jspdf || !window.jspdf.jsPDF) return null;
- saveFinalBillNumbers();
+ if (!saveFinalBillNumbers()) return null;
  const { jsPDF } = window.jspdf;
  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
  const s = DB.settings;
@@ -4644,6 +4657,12 @@
  by += 20;
  doc.text(`GST (${d.gstPct}%):`, 56, by);
  doc.text(`Rs. ${d.gstAmt.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' });
+ }
+ if (d.discount > 0) {
+ by += 20;
+ doc.setTextColor(190, 24, 93);
+ doc.text('Discount:', 56, by);
+ doc.text(`- Rs. ${d.discount.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' });
  }
  by += 24;
  doc.setFont('helvetica', 'bold');
@@ -4738,7 +4757,7 @@
  const d = readFinalBillInputs();
  if (!d) return;
  if (d.includeRev && !d.revUrl) { toast('पहले Settings → Google Map Review Link डालकर Save करें!', 'error'); return; }
- saveFinalBillNumbers();
+ if (!saveFinalBillNumbers()) return;
  const s = DB.settings;
  const gstLine = d.gstPct > 0 ? `• Base: ${formatINR(d.base)} + GST (${d.gstPct}%): ${formatINR(d.gstAmt)}\n` : '';
  const revBlock = (d.includeRev && d.revUrl)
@@ -4752,6 +4771,7 @@
  `नमस्कार *${d.cust.name}*,`,
  `आपका *${d.job.brand} ${d.job.model}* (Job ID: *${d.job.id}*)`,
  `${gstLine}• Final Bill: *${formatINR(d.grandTotal)}*`,
+ ...(d.discount > 0 ? [`• Discount: ${formatINR(d.discount)}`] : []),
  `• Advance: ${formatINR(d.advance)} | Balance: *${formatINR(d.balance)}*${revBlock}`,
  `धन्यवाद! 🙏`
  ].join('\n');
@@ -6752,12 +6772,8 @@ function jsonResponse(obj) {
            </select>
          </div>
          <div>
-           <label class="block font-semibold text-slate-600 mb-1">Discount (₹) — Optional</label>
-           <input id="sale-discount" type="number" min="0" value="" placeholder="यदि हो तो डालें" oninput="updateSalePreview()" class="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 font-bold" />
-         </div>
-         <div>
-           <label class="block font-semibold text-slate-600 mb-1">Paid Now (₹) — Optional</label>
-           <input id="sale-paid" type="number" min="0" value="" placeholder="खाली = पूरा भुगतान" oninput="updateSalePreview()" class="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 font-bold" />
+           <label class="block font-semibold text-slate-600 mb-1">Paid Now (₹)</label>
+           <input id="sale-paid" type="number" min="0" value="" placeholder="Auto = Full" oninput="updateSalePreview()" class="w-full border border-slate-300 bg-white rounded-lg px-3 py-2 font-bold" />
          </div>
          <div>
            <label class="block font-semibold text-slate-600 mb-1">Payment Mode</label>
@@ -6839,16 +6855,14 @@ function jsonResponse(obj) {
  }
  function updateSalePreview() {
    const base = (state.saleRows || []).reduce((s, r) => s + (Math.max(0, Number(r.qty || 0)) * Math.max(0, Number(r.rate || 0))), 0);
-   const discount = Math.min(base, Math.max(0, Number(document.getElementById('sale-discount')?.value || 0)));
-   const taxable = Math.max(0, base - discount);
    const pct = Number(document.getElementById('sale-gst')?.value || 0);
-   const gst = Math.round((taxable * pct) / 100);
-   const grand = taxable + gst;
+   const gst = Math.round((base * pct) / 100);
+   const grand = base + gst;
    const paidRaw = document.getElementById('sale-paid')?.value;
    const paid = (paidRaw !== '' && paidRaw != null) ? Math.max(0, Math.min(grand, Number(paidRaw))) : grand;
    const due = Math.max(0, grand - paid);
    const el = document.getElementById('sale-total-preview');
-   if (el) el.innerHTML = `<span>Subtotal: ${formatINR(base)} | Discount: ${formatINR(discount)} | Taxable: ${formatINR(taxable)} + GST (${pct}%): ${formatINR(gst)} = Grand Total: ${formatINR(grand)}</span><span>Paid: ${formatINR(paid)} | Due: ${formatINR(due)}</span>`;
+   if (el) el.innerHTML = `<span>Base: ${formatINR(base)} + GST (${pct}%): ${formatINR(gst)} = Grand Total: ${formatINR(grand)}</span><span>Paid: ${formatINR(paid)} | Due: ${formatINR(due)}</span>`;
  }
 
  function saveDirectSale(e) {
@@ -6868,11 +6882,9 @@ function jsonResponse(obj) {
    }
    if (!items.length) { toast('कृपया स्टॉक से कम से कम 1 आइटम चुनें।', 'error'); return; }
    const baseTotal = items.reduce((s, i) => s + i.amount, 0);
-   const discount = Math.min(baseTotal, Math.max(0, Number(document.getElementById('sale-discount')?.value || 0)));
-   const taxableTotal = Math.max(0, baseTotal - discount);
    const gstPercent = Number(document.getElementById('sale-gst')?.value || 0);
-   const gstAmount = Math.round((taxableTotal * gstPercent) / 100);
-   const grandTotal = taxableTotal + gstAmount;
+   const gstAmount = Math.round((baseTotal * gstPercent) / 100);
+   const grandTotal = baseTotal + gstAmount;
    const paidRaw = document.getElementById('sale-paid')?.value;
    const mode = document.getElementById('sale-mode')?.value || 'Cash';
    let paid = (paidRaw !== '' && paidRaw != null) ? Math.max(0, Math.min(grandTotal, Number(paidRaw))) : (mode === 'Credit / Udhar' ? 0 : grandTotal);
@@ -6881,13 +6893,9 @@ function jsonResponse(obj) {
    const buyerId = document.getElementById('sale-buyer')?.value || '';
    const buyerName = (document.getElementById('sale-buyer-name')?.value || '').trim() || 'Walk-in Cash Customer';
    const buyerMobile = (document.getElementById('sale-buyer-mobile')?.value || '').trim();
-   if (due > 0) {
-     const keepDue = confirm(`इस बिल में ${formatINR(due)} बकाया रहेगा।\nक्या आप बकाया राशि रिकॉर्ड करना चाहते हैं?\nOK = बकाया रखें | Cancel = पूरा भुगतान मानकर बिल बनाएं`);
-     if (!keepDue) { paid = grandTotal; }
-     else if (!buyerId) {
-       toast('बकाया रखने के लिए पहले Buyer / पार्टी चुनें।', 'error');
-       return;
-     }
+   if (due > 0 && !buyerId) {
+     toast('उधारी (Due) बिल के लिए कृपया Buyer / पार्टी चुनें।', 'error');
+     return;
    }
 
    items.forEach(it => {
@@ -6907,8 +6915,6 @@ function jsonResponse(obj) {
      buyerMobile,
      items,
      baseTotal,
-     discount,
-     taxableTotal,
      gstPercent,
      gstAmount,
      grandTotal,
@@ -6966,7 +6972,6 @@ function jsonResponse(obj) {
    });
    y += 10; doc.line(40, y, pw - 40, y); y += 20;
    doc.text('Subtotal:', 360, y); doc.text('Rs. ' + Number(sObj.baseTotal).toLocaleString('en-IN'), pw - 40, y, { align: 'right' }); y += 16;
-   if (Number(sObj.discount || 0) > 0) { doc.text('Discount:', 360, y); doc.text('- Rs. ' + Number(sObj.discount).toLocaleString('en-IN'), pw - 40, y, { align: 'right' }); y += 16; }
    if (sObj.gstPercent > 0) {
      doc.text('GST (' + sObj.gstPercent + '%):', 360, y); doc.text('Rs. ' + Number(sObj.gstAmount).toLocaleString('en-IN'), pw - 40, y, { align: 'right' }); y += 16;
    }
@@ -6990,7 +6995,7 @@ function jsonResponse(obj) {
      `━━━━━━━━━━━━━━━━━━━━`,
      itemsTxt,
      `━━━━━━━━━━━━━━━━━━━━`,
-     `Base: ${formatINR(sObj.baseTotal)}${Number(sObj.discount || 0) > 0 ? ` | Discount: ${formatINR(sObj.discount)}` : ''}${sObj.gstPercent > 0 ? ` | GST (${sObj.gstPercent}%): ${formatINR(sObj.gstAmount)}` : ''}`,
+     `Base: ${formatINR(sObj.baseTotal)}${sObj.gstPercent > 0 ? ` | GST (${sObj.gstPercent}%): ${formatINR(sObj.gstAmount)}` : ''}`,
      `*Grand Total: ${formatINR(sObj.grandTotal)}*`,
      `Paid: ${formatINR(sObj.paid)} (${sObj.paymentMode})${sObj.due > 0 ? ` | *Due: ${formatINR(sObj.due)}*` : ''}`,
      `धन्यवाद!`

@@ -2027,7 +2027,7 @@
  ? `<span class="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">✅ Link Ready</span>`
  : `<span class="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">⚠️ Settings में लिंक डालें</span>`}
  </label>
- <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+ <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
  <button type="button" onclick="openCallLogModal('${job.id}', 'READY')"
  class="py-3 px-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
  <i data-lucide="phone-call" class="w-4 h-4"></i> Call Customer
@@ -2035,6 +2035,9 @@
  <button type="button" onclick="sendReadyMessageWithOptionalReview('${job.id}')"
  class="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
  <i data-lucide="message-circle" class="w-4 h-4"></i> Send Ready WA
+ </button>
+ <button type="button" onclick="openFinalBillModal('${job.id}')" class="py-3 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
+ <i data-lucide="wallet" class="w-4 h-4"></i> Discount / Payment Update
  </button>
  <button onclick="openOtpModal('${job.id}', 'DELIVER')"
  class="py-3 px-3 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
@@ -4483,7 +4486,17 @@
  </div>
  <div>
  <label class="block font-semibold text-slate-600 mb-1">Discount (₹) – Optional</label>
- <input id="fb-discount" type="number" min="0" value="0" oninput="refreshFinalBillPreview()" placeholder="0" class="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 font-bold" />
+ <input id="fb-discount" type="number" min="0" value="${Number(DB.repairs[job.id]?.discountAmount || 0)}" oninput="refreshFinalBillPreview()" placeholder="0" class="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 font-bold" />
+ </div>
+ <div>
+ <label class="block font-semibold text-slate-600 mb-1">आज प्राप्त पेमेंट (₹) – Optional</label>
+ <input id="fb-paid-now" type="number" min="0" value="${Number(DB.repairs[job.id]?.deliveryPaidAmount || 0)}" oninput="refreshFinalBillPreview()" placeholder="0" class="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 font-bold" />
+ </div>
+ <div>
+ <label class="block font-semibold text-slate-600 mb-1">Payment Mode</label>
+ <select id="fb-paid-mode" onchange="refreshFinalBillPreview()" class="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 font-bold">
+ ${['Cash','UPI','Bank Transfer','Card','Other'].map(x => `<option value="${x}" ${(DB.repairs[job.id]?.deliveryPaymentMode || 'Cash') === x ? 'selected' : ''}>${x}</option>`).join('')}
+ </select>
  </div>
  </div>
  <label class="flex flex-wrap items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer select-none">
@@ -4529,10 +4542,12 @@
  const discount = Math.min(grossTotal, Math.max(0, Number(document.getElementById('fb-discount')?.value || 0)));
  const grandTotal = Math.max(0, grossTotal - discount);
  const advance = Number(job.advanceAmount || 0);
- const balance = Math.max(0, grandTotal - advance);
+ const paidNow = Math.min(Math.max(0, grandTotal - advance), Math.max(0, Number(document.getElementById('fb-paid-now')?.value || 0)));
+ const balance = Math.max(0, grandTotal - advance - paidNow);
+ const paidMode = document.getElementById('fb-paid-mode')?.value || 'Cash';
  const includeRev = Boolean(document.getElementById('fb-include-review')?.checked);
  const revUrl = (DB.settings.googleReviewUrl || '').trim();
- return { job, cust: getCustomer(job.customerId), base, gstPct, gstAmt, grossTotal, discount, grandTotal, advance, balance, includeRev, revUrl };
+ return { job, cust: getCustomer(job.customerId), base, gstPct, gstAmt, grossTotal, discount, grandTotal, advance, paidNow, paidMode, balance, includeRev, revUrl };
  }
 
  function refreshFinalBillPreview() {
@@ -4558,7 +4573,8 @@
  ${d.discount > 0 ? `<div class="flex justify-between text-rose-700"><span>Discount</span><span>- ${formatINR(d.discount)}</span></div>` : ''}
  <div class="flex justify-between font-bold text-sm text-brand-900 border-t border-slate-200 pt-1"><span>Grand Total</span><span>${formatINR(d.grandTotal)}</span></div>
  <div class="flex justify-between text-emerald-700"><span>Advance Paid (${esc(d.job.advanceMode || 'Cash')})</span><span>- ${formatINR(d.advance)}</span></div>
- <div class="flex justify-between font-bold text-slate-900"><span>Balance</span><span>${formatINR(d.balance)}</span></div>
+ <div class="flex justify-between text-emerald-700"><span>आज प्राप्त पेमेंट (${esc(d.paidMode)})</span><span>- ${formatINR(d.paidNow)}</span></div>
+ <div class="flex justify-between font-bold text-slate-900"><span>बाकी / Outstanding</span><span>${formatINR(d.balance)}</span></div>
  </div>
  ${d.includeRev && d.revUrl ? `<div class="text-[10px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-relaxed break-all">⭐ यदि आप आज हमारे काम से संतुष्ट हैं, तो कृपया नीचे दिए लिंक पर एक अच्छा सा <strong>5-स्टार रिव्यू</strong> ज़रूर दें। आपका एक छोटा-सा रिव्यू हमें और बेहतर काम करने की प्रेरणा देता है, साथ ही आपके मित्रों और अन्य फोटोग्राफर साथियों को भी सही जगह पहुँचाता है ताकि उनके उपकरणों की मरम्मत भी एक <strong>शिक्षित व अनुभवी इंजीनियर</strong> द्वारा भरोसेमंद तरीके से हो सके।<br/>🙏 धन्यवाद! — OM CAM CARE<br/>${esc(d.revUrl)}</div>` : ''}
  `;
@@ -4568,7 +4584,7 @@
  const d = readFinalBillInputs();
  if (!d) return false;
  if (!skipDueConfirm && d.balance > 0) {
-   const proceed = window.confirm(`इस बिल में ${formatINR(d.balance)} बकाया है। क्या बिना पूरी पेमेंट लिए भी बिल सेव / शेयर करना चाहते हैं?\n\nOK = बकाया रहने दें और आगे बढ़ें\nCancel = वापस जाकर पेमेंट/डिस्काउंट जाँचें`);
+   const proceed = window.confirm(`इस बिल में ${formatINR(d.balance)} बकाया है। क्या बाकी पेमेंट बाद में लेने के लिए बिल सेव करना चाहते हैं?\n\nOK = बकाया रहने दें और आगे बढ़ें\nCancel = वापस जाकर पेमेंट/डिस्काउंट जाँचें`);
    if (!proceed) return false;
  }
  if (!DB.repairs[d.job.id]) {
@@ -4578,6 +4594,8 @@
  DB.repairs[d.job.id].gstPercent = d.gstPct;
  DB.repairs[d.job.id].gstAmount = d.gstAmt;
  DB.repairs[d.job.id].discountAmount = d.discount || 0;
+ DB.repairs[d.job.id].deliveryPaidAmount = d.paidNow || 0;
+ DB.repairs[d.job.id].deliveryPaymentMode = d.paidMode || 'Cash';
  DB.repairs[d.job.id].finalAmount = d.grandTotal;
  saveDB();
  toast('Final Bill / GST saved!');
@@ -4677,6 +4695,11 @@
  doc.text(`Advance Paid (${d.job.advanceMode || 'Cash'}):`, 56, by);
  doc.text(`- Rs. ${d.advance.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' });
  by += 18;
+ doc.setFont('helvetica', 'normal');
+ doc.setTextColor(5, 150, 105);
+ doc.text(`Payment Received Now (${d.paidMode}):`, 56, by);
+ doc.text(`- Rs. ${d.paidNow.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' });
+ by += 18;
  doc.setFont('helvetica', 'bold');
  doc.setTextColor(15, 41, 66);
  doc.text('Balance Amount:', 56, by);
@@ -4772,7 +4795,7 @@
  `आपका *${d.job.brand} ${d.job.model}* (Job ID: *${d.job.id}*)`,
  `${gstLine}• Final Bill: *${formatINR(d.grandTotal)}*`,
  ...(d.discount > 0 ? [`• Discount: ${formatINR(d.discount)}`] : []),
- `• Advance: ${formatINR(d.advance)} | Balance: *${formatINR(d.balance)}*${revBlock}`,
+ `• Advance: ${formatINR(d.advance)} | Paid Now (${d.paidMode}): ${formatINR(d.paidNow)} | Balance Due: *${formatINR(d.balance)}*${revBlock}`,
  `धन्यवाद! 🙏`
  ].join('\n');
  window.location.href = waLink(d.cust.mobile, msg);
@@ -4807,6 +4830,7 @@
  return `<div class="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center text-sm text-rose-800 font-semibold">यह सेक्शन (कमाई / Revenue ग्राफ) सिर्फ़ Admin लॉगिन के लिए है।</div>`;
  }
  const mode = state.reportMode === 'ADV_DEL' ? 'ADV_DEL' : 'DELIVERED';
+ const periodView = state.reportPeriod === 'DAILY' ? 'DAILY' : (state.reportPeriod === 'MONTHLY' ? 'MONTHLY' : '');
  const now = new Date();
  const months = [];
  for (let i = 11; i >= 0; i--) {
@@ -4816,6 +4840,7 @@
  months.push({ key, label, rev: 0, exp: 0 });
  }
  const monthMap = Object.fromEntries(months.map(m => [m.key, m]));
+ const dayMap = {};
  const yearMap = {};
 
  let totalRev = 0, totalExp = 0, countedJobs = 0, totalAdvCounted = 0, totalHandlingCounted = 0;
@@ -4823,7 +4848,10 @@
  if (amt <= 0) return;
  const ym = (dtStr || todayISO()).slice(0, 7);
  const yr = (dtStr || todayISO()).slice(0, 4);
+ const dayKey = (dtStr || todayISO()).slice(0, 10);
  totalRev += amt;
+ if (!dayMap[dayKey]) dayMap[dayKey] = { date: dayKey, rev: 0, exp: 0, jobs: 0 };
+ dayMap[dayKey].rev += amt; dayMap[dayKey].jobs += 1;
  if (monthMap[ym]) monthMap[ym].rev += amt;
  if (!yearMap[yr]) yearMap[yr] = { year: yr, rev: 0, exp: 0 };
  yearMap[yr].rev += amt;
@@ -4871,6 +4899,8 @@
  const ym = dtStr.slice(0, 7);
  const yr = dtStr.slice(0, 4);
  totalExp += amt;
+ if (!dayMap[dtStr]) dayMap[dtStr] = { date: dtStr, rev: 0, exp: 0, jobs: 0 };
+ dayMap[dtStr].exp += amt;
  if (monthMap[ym]) monthMap[ym].exp += amt;
  if (!yearMap[yr]) yearMap[yr] = { year: yr, rev: 0, exp: 0 };
  yearMap[yr].exp += amt;
@@ -4892,7 +4922,25 @@
  <button onclick="state.reportMode='DELIVERED'; renderApp()" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${mode === 'DELIVERED' ? 'bg-brand-900 text-white border-brand-900' : 'bg-white text-slate-700 border-slate-200'}">Delivered Only</button>
  <button onclick="state.reportMode='ADV_DEL'; renderApp()" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${mode === 'ADV_DEL' ? 'bg-brand-900 text-white border-brand-900' : 'bg-white text-slate-700 border-slate-200'}">Advance + Delivered</button>
  </div>
+ <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+ <button onclick="state.reportPeriod='DAILY'; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border ${periodView === 'DAILY' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200'}">Daily Report / डेली रिपोर्ट</button>
+ <button onclick="state.reportPeriod='MONTHLY'; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border ${periodView === 'MONTHLY' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200'}">Monthly Report / मंथली रिपोर्ट</button>
+ <button onclick="state.reportPeriod=''; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border ${!periodView ? 'bg-slate-100 text-slate-800 border-slate-300' : 'bg-white text-slate-600 border-slate-200'}">Overview / पूरा ग्राफ</button>
  </div>
+ </div>
+
+ ${periodView ? (() => {
+ const rows = periodView === 'DAILY'
+ ? Object.values(dayMap).sort((a,b) => b.date.localeCompare(a.date)).slice(0, 60)
+ : months.slice().reverse().map(m => ({ date: m.key, rev: m.rev, exp: m.exp, jobs: 0 }));
+ return `<div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+ <h2 class="text-sm font-bold text-brand-900">${periodView === 'DAILY' ? 'Daily Report / दिनवार रिपोर्ट' : 'Monthly Report / महीनेवार रिपोर्ट'}</h2>
+ <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead><tr class="border-b bg-slate-50 text-slate-600"><th class="p-2">${periodView === 'DAILY' ? 'Date' : 'Month'}</th><th class="p-2 text-right">Revenue</th><th class="p-2 text-right">Purchase</th><th class="p-2 text-right">Net</th>${periodView === 'DAILY' ? '<th class="p-2 text-right">Jobs</th>' : ''}</tr></thead><tbody>
+ ${rows.length ? rows.map(r => `<tr class="border-b border-slate-100"><td class="p-2 font-semibold">${periodView === 'DAILY' ? formatDate(r.date) : r.date}</td><td class="p-2 text-right text-emerald-700 font-semibold">${formatINR(r.rev)}</td><td class="p-2 text-right text-rose-600">${formatINR(r.exp)}</td><td class="p-2 text-right font-bold">${formatINR(r.rev-r.exp)}</td>${periodView === 'DAILY' ? `<td class="p-2 text-right">${r.jobs}</td>` : ''}</tr>`).join('') : `<tr><td colspan="5" class="p-4 text-center text-slate-500">इस अवधि का कोई रिकॉर्ड नहीं है।</td></tr>`}
+ </tbody></table></div>
+ <p class="text-[10px] text-slate-500">रिपोर्ट मौजूदा सेव किए गए जॉब, डिलीवरी और Purchase रिकॉर्ड से बनती है।</p>
+ </div>`;
+ })() : ''}
 
  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
  <div class="bg-brand-900 text-white rounded-2xl p-4">
@@ -6298,8 +6346,9 @@ function jsonResponse(obj) {
      : (est.finalEstimate != null && est.finalEstimate !== '' ? est.finalEstimate : 0))
    );
    const advance = Number(job.advanceAmount || 0);
-   const balance = Math.max(0, total - advance);
-   return { total, advance, balance };
+   const paidNow = Number(rep.deliveryPaidAmount || 0);
+   const balance = Math.max(0, total - advance - paidNow);
+   return { total, advance, paidNow, balance };
  }
 
  // =========================================================================

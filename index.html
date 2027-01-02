@@ -4942,214 +4942,510 @@
  <div class=\"space-y-3\">${customers.length?customers.map(g=>`<div class=\"rounded-xl border border-slate-200 bg-white p-3\"><div class=\"flex flex-wrap justify-between gap-2\"><div><div class=\"font-bold text-slate-900\">${esc(g.customer.name||'नाम उपलब्ध नहीं')}</div><div class=\"text-xs text-slate-500\">${esc(g.customer.mobile||'मोबाइल उपलब्ध नहीं')}</div></div><div class=\"font-bold text-rose-700\">${formatINR(g.due)}</div></div><div class=\"mt-2 divide-y divide-slate-100\">${g.jobs.map(x=>`<button onclick=\"navigate('job-detail',{jobId:${JSON.stringify(String(x.j.id))}})\" class=\"w-full flex justify-between gap-2 py-2 text-left text-xs hover:bg-slate-50\"><span><b>${esc(x.j.id)}</b> · ${esc((x.j.brand||'')+' '+(x.j.model||''))}<span class=\"block text-slate-400\">${formatDate(x.j.bookingDate)}</span></span><b class=\"text-rose-700 whitespace-nowrap\">${formatINR(x.due)} →</b></button>`).join('')}</div></div>`).join(''):`<div class=\"rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center text-sm font-semibold text-emerald-800\">अभी किसी ग्राहक का बकाया नहीं है।</div>`}</div></div>`;
  }
 
- function renderReportsView() {
+ function openReportOutstandingModal(scopeType, scopeValue, titleLabel) {
+ const jobs = (DB.jobs || []).map(j => {
+   const del = DB.deliveries?.[j.id] || {};
+   const rep = DB.repairs?.[j.id] || {};
+   const cust = getCustomer(j.customerId);
+   const isDel = j.status === STATUS.DELIVERED;
+   const dtStr = String(del.deliveredAt || rep.completionDate || j.bookingDate || '').slice(0, 10);
+   const due = (isDel && !j.balanceTransferredToJobId) ? getJobBalanceBreakdown(j).balance : 0;
+   const finalAmt = Number(rep.baseAmount != null ? Number(rep.baseAmount)+Number(rep.gstAmount||0)-Number(rep.discountAmount||0) : (rep.finalAmount||DB.estimates?.[j.id]?.finalAgreed||DB.estimates?.[j.id]?.finalEstimate||0)) + Number(j.carriedForwardAmount||0);
+   const adv = Number(j.advanceAmount||0);
+   const paid = Number(rep.deliveryPaidAmount||0) + (Array.isArray(rep.additionalPayments) ? rep.additionalPayments.reduce((n,x)=>n+Number(x.amount||0),0) : 0);
+   return { j, cust, del, rep, dtStr, due, finalAmt, adv, paid };
+ }).filter(x => {
+   if (x.due <= 0) return false;
+   if (scopeType === 'MONTH') return x.dtStr.slice(0, 7) === scopeValue;
+   if (scopeType === 'YEAR') return x.dtStr.slice(0, 4) === scopeValue;
+   if (scopeType === 'DATE') return x.dtStr === scopeValue;
+   return true;
+ }).sort((a, b) => b.due - a.due);
+
+ const totalDue = jobs.reduce((s, x) => s + x.due, 0);
+ let m = document.getElementById('modal-report-outstanding');
+ if (!m) {
+   m = document.createElement('div');
+   m.id = 'modal-report-outstanding';
+   m.className = 'fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-4 overflow-y-auto';
+   document.body.appendChild(m);
+ }
+ m.innerHTML = `
+ <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden my-auto max-h-[88vh] flex flex-col fade-in">
+   <div class="bg-rose-700 text-white px-5 py-3.5 flex items-center justify-between">
+     <div class="font-bold text-sm flex items-center gap-2">
+       <i data-lucide="alert-circle" class="w-4 h-4"></i> Outstanding Details — ${esc(titleLabel)}
+     </div>
+     <button type="button" onclick="document.getElementById('modal-report-outstanding').classList.add('hidden')" class="p-1 rounded hover:bg-white/10">✕</button>
+   </div>
+   <div class="p-5 overflow-y-auto space-y-4 text-xs">
+     <div class="bg-rose-50 border border-rose-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+       <div>
+         <div class="text-rose-800 font-semibold">कुल बकाया (केवल Delivered Jobs)</div>
+         <div class="text-xl font-bold text-rose-950">${formatINR(totalDue)}</div>
+       </div>
+       <div class="text-rose-700 font-bold">${jobs.length} Job(s) Pending</div>
+     </div>
+     ${jobs.length === 0 ? `<div class="p-6 text-center text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl font-semibold">इस अवधि में किसी ग्राहक का कोई बकाया नहीं है।</div>` : `
+     <div class="overflow-x-auto border border-slate-200 rounded-xl">
+       <table class="w-full text-left min-w-[680px]">
+         <thead class="bg-slate-50 text-slate-600">
+           <tr>
+             <th class="p-2.5">Job ID</th>
+             <th class="p-2.5">Customer &amp; Mobile</th>
+             <th class="p-2.5">Equipment</th>
+             <th class="p-2.5">Delivery Date</th>
+             <th class="p-2.5 text-right">Final Bill</th>
+             <th class="p-2.5 text-right">Paid</th>
+             <th class="p-2.5 text-right">Outstanding</th>
+             <th class="p-2.5 text-center">Action</th>
+           </tr>
+         </thead>
+         <tbody class="divide-y divide-slate-100">
+           ${jobs.map(x => `
+           <tr class="hover:bg-slate-50">
+             <td class="p-2.5 font-bold text-brand-900">${esc(x.j.id)}</td>
+             <td class="p-2.5"><strong>${esc(x.cust.name || '—')}</strong><div class="text-[11px] text-slate-500">${esc(x.cust.mobile || '—')}</div></td>
+             <td class="p-2.5">${esc((x.j.brand || '') + ' ' + (x.j.model || ''))}</td>
+             <td class="p-2.5">${x.del.deliveredAt ? formatDate(String(x.del.deliveredAt).slice(0,10)) : '—'}</td>
+             <td class="p-2.5 text-right">${formatINR(x.finalAmt)}</td>
+             <td class="p-2.5 text-right text-emerald-700">${formatINR(x.adv + x.paid)}</td>
+             <td class="p-2.5 text-right font-bold text-rose-700">${formatINR(x.due)}</td>
+             <td class="p-2.5 text-center">
+               <button type="button" onclick="document.getElementById('modal-report-outstanding').classList.add('hidden'); navigate('job-detail', { jobId: '${esc(x.j.id)}' })" class="px-2.5 py-1 rounded-lg bg-brand-900 hover:bg-brand-800 text-white text-[11px] font-bold">View</button>
+             </td>
+           </tr>
+           `).join('')}
+         </tbody>
+       </table>
+     </div>`}
+   </div>
+ </div>`;
+ m.classList.remove('hidden');
+ if (window.lucide) lucide.createIcons();
+}
+
+function renderReportsView() {
  if (!isAdmin()) {
- return `<div class="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center text-sm text-rose-800 font-semibold">यह सेक्शन (कमाई / Revenue ग्राफ) सिर्फ़ Admin लॉगिन के लिए है।</div>`;
+   return `<div class="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center text-sm text-rose-800 font-semibold">यह सेक्शन (कमाई / Revenue ग्राफ) सिर्फ़ Admin लॉगिन के लिए है।</div>`;
  }
  const mode = state.reportMode === 'ADV_DEL' ? 'ADV_DEL' : 'DELIVERED';
- const periodView = state.reportPeriod === 'DAILY' ? 'DAILY' : (state.reportPeriod === 'MONTHLY' ? 'MONTHLY' : '');
+ const periodView = state.reportPeriod === 'DAILY' ? 'DAILY' : (state.reportPeriod === 'MONTHLY' ? 'MONTHLY' : (state.reportPeriod === 'YEARLY' ? 'YEARLY' : 'GRAPH'));
+
+ // Collect all available years dynamically from jobs & purchases + current year
+ const currentYear = String(new Date().getFullYear());
+ const yearSet = new Set([currentYear]);
+ (DB.jobs || []).forEach(j => {
+   const del = DB.deliveries?.[j.id];
+   const rep = DB.repairs?.[j.id];
+   const y1 = String(del?.deliveredAt || rep?.completionDate || j.bookingDate || '').slice(0, 4);
+   const y2 = String(j.bookingDate || '').slice(0, 4);
+   if (/^\d{4}$/.test(y1)) yearSet.add(y1);
+   if (/^\d{4}$/.test(y2)) yearSet.add(y2);
+ });
+ (DB.purchases || []).forEach(p => {
+   const y = String(p.date || '').slice(0, 4);
+   if (/^\d{4}$/.test(y)) yearSet.add(y);
+ });
+ const availableYears = [...yearSet].sort((a, b) => b.localeCompare(a));
+ const selectedYear = (state.reportYear && state.reportYear !== 'ALL' && availableYears.includes(state.reportYear))
+   ? state.reportYear
+   : (state.reportYear === 'ALL' ? 'ALL' : availableYears[0]);
+
+ // Shared Tab Navigation HTML
+ const tabsHtml = `
+ <div class="flex flex-wrap gap-2 pb-2 border-b border-slate-200">
+   <button onclick="state.reportPeriod='DAILY'; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border transition ${periodView === 'DAILY' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">Daily Report / डेली रिपोर्ट</button>
+   <button onclick="state.reportPeriod='MONTHLY'; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border transition ${periodView === 'MONTHLY' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">Monthly Report / मंथली रिपोर्ट</button>
+   <button onclick="state.reportPeriod='YEARLY'; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border transition ${periodView === 'YEARLY' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">Yearly Report / सालाना रिपोर्ट</button>
+   <button onclick="state.reportPeriod='GRAPH'; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border transition ${periodView === 'GRAPH' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">Overview Graph / पूरा ग्राफ</button>
+ </div>`;
+
+ const modeToggleHtml = `
+ <div class="flex gap-1.5">
+   <button onclick="state.reportMode='DELIVERED'; renderApp()" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${mode === 'DELIVERED' ? 'bg-brand-900 text-white border-brand-900' : 'bg-white text-slate-700 border-slate-200'}">Delivered Only</button>
+   <button onclick="state.reportMode='ADV_DEL'; renderApp()" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${mode === 'ADV_DEL' ? 'bg-brand-900 text-white border-brand-900' : 'bg-white text-slate-700 border-slate-200'}">Advance + Delivered</button>
+ </div>`;
+
+ // 1) DAILY REPORT
  if (periodView === 'DAILY') {
    const selectedDate = state.reportDate || todayISO();
    const showAllDates = selectedDate === 'ALL';
-   const mode = state.reportMode === 'ADV_DEL' ? 'ADV_DEL' : 'DELIVERED';
    const dailyRows = (DB.jobs || []).map(j => {
-     const del=DB.deliveries?.[j.id]||{}, rep=DB.repairs?.[j.id]||{}, cust=getCustomer(j.customerId);
-     const delivered=j.status===STATUS.DELIVERED || j.status===STATUS.DELIVERED_UNREPAIRED;
-     const dt=delivered ? String(del.deliveredAt||rep.completionDate||j.bookingDate||'').slice(0,10) : String(j.bookingDate||'').slice(0,10);
-     const adv=Number(j.advanceAmount||0), paid=Number(rep.deliveryPaidAmount||0)+(Array.isArray(rep.additionalPayments)?rep.additionalPayments.reduce((n,x)=>n+Number(x.amount||0),0):0);
-     const final=Number(rep.baseAmount!=null ? Number(rep.baseAmount)+Number(rep.gstAmount||0)-Number(rep.discountAmount||0) : (rep.finalAmount||DB.estimates?.[j.id]?.finalAgreed||DB.estimates?.[j.id]?.finalEstimate||0))+Number(j.carriedForwardAmount||0);
+     const del = DB.deliveries?.[j.id] || {}, rep = DB.repairs?.[j.id] || {}, cust = getCustomer(j.customerId);
+     const delivered = j.status === STATUS.DELIVERED || j.status === STATUS.DELIVERED_UNREPAIRED;
+     const dt = delivered ? String(del.deliveredAt || rep.completionDate || j.bookingDate || '').slice(0, 10) : String(j.bookingDate || '').slice(0, 10);
+     const adv = Number(j.advanceAmount || 0);
+     const paid = Number(rep.deliveryPaidAmount || 0) + (Array.isArray(rep.additionalPayments) ? rep.additionalPayments.reduce((n, x) => n + Number(x.amount || 0), 0) : 0);
+     const final = Number(rep.baseAmount != null ? Number(rep.baseAmount) + Number(rep.gstAmount || 0) - Number(rep.discountAmount || 0) : (rep.finalAmount || DB.estimates?.[j.id]?.finalAgreed || DB.estimates?.[j.id]?.finalEstimate || 0)) + Number(j.carriedForwardAmount || 0);
      const due = (j.status === STATUS.DELIVERED && !j.balanceTransferredToJobId) ? getJobBalanceBreakdown(j).balance : 0;
-     const eligible=mode==='DELIVERED' ? delivered : (delivered || adv>0);
-     const revenue=delivered ? (j.status===STATUS.DELIVERED_UNREPAIRED ? Number(del.handlingChargeDeducted||Math.max(0,adv-Number(del.refundAmount||0))) : final) : adv;
-     return {j,cust,del,rep,dt,adv,paid,final,due,revenue,eligible};
-   }).filter(x=>x.eligible && (showAllDates || x.dt===selectedDate)).sort((a,b)=>String(a.j.id).localeCompare(String(b.j.id)));
-   const sum=(k)=>dailyRows.reduce((a,x)=>a+Number(x[k]||0),0);
-   return `<div class="fade-in space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl sm:text-2xl font-bold text-brand-900">Daily Report / डेली रिपोर्ट</h1><p class="text-xs text-slate-500">सिर्फ चुनी हुई तारीख के जॉब और पेमेंट का पूरा विवरण</p></div><div class="flex gap-1.5"><button onclick="state.reportMode='DELIVERED';renderApp()" class="px-3 py-2 rounded-lg text-xs font-bold border ${mode==='DELIVERED'?'bg-brand-900 text-white':'bg-white'}">Delivered Only</button><button onclick="state.reportMode='ADV_DEL';renderApp()" class="px-3 py-2 rounded-lg text-xs font-bold border ${mode==='ADV_DEL'?'bg-brand-900 text-white':'bg-white'}">Advance + Delivered</button></div></div>
-   <div class="flex flex-wrap gap-2 pb-2 border-b border-slate-200"><button onclick="state.reportPeriod='DAILY';renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border bg-emerald-700 text-white border-emerald-700">Daily Report / डेली रिपोर्ट</button><button onclick="state.reportPeriod='MONTHLY';renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-200">Monthly Report / मंथली रिपोर्ट</button><button onclick="state.reportPeriod='';renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-200">Yearly &amp; Graph / सालाना व पूरा ग्राफ</button></div>
-   <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-end gap-3"><label class="text-xs font-bold text-slate-700">रिपोर्ट की तारीख <input type="date" value="${showAllDates?'':selectedDate}" onchange="state.reportDate=this.value||'ALL';renderApp()" class="block mt-1 border border-slate-300 rounded-lg px-3 py-2" /></label><button onclick="state.reportDate='ALL';renderApp()" class="px-3 py-2 rounded-lg text-xs font-bold border ${showAllDates?'bg-brand-900 text-white':'bg-white text-slate-700'}">All Dates / सभी तारीखें</button><div class="text-xs text-slate-500">${showAllDates?'सभी तारीखों के रिकॉर्ड दिख रहे हैं।':'चुनी हुई तारीख के रिकॉर्ड दिख रहे हैं।'}</div></div>
-   <div class="grid grid-cols-2 sm:grid-cols-4 gap-2"><div class="bg-brand-900 text-white rounded-xl p-3"><div class="text-[11px]">Jobs</div><div class="text-xl font-bold">${dailyRows.length}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">आज की Revenue</div><div class="text-lg font-bold text-emerald-700">${formatINR(sum('revenue'))}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">Advance</div><div class="text-lg font-bold">${formatINR(sum('adv'))}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">आज प्राप्त पेमेंट</div><div class="text-lg font-bold">${formatINR(sum('paid'))}</div></div></div>
-   <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-3"><h2 class="font-bold text-sm text-brand-900">${showAllDates?'All Dates / सभी तारीखें':formatDate(selectedDate)} — Full Job Details</h2><div class="overflow-x-auto"><table class="w-full text-xs text-left min-w-[1050px]"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-2">Job ID</th><th class="p-2">Customer Name</th><th class="p-2">Contact Number</th><th class="p-2">Equipment</th><th class="p-2">Booking Date</th><th class="p-2">Delivery Date</th><th class="p-2 text-right">Final Bill</th><th class="p-2 text-right">Advance</th><th class="p-2 text-right">Paid Now</th><th class="p-2 text-right">Outstanding</th><th class="p-2 text-right">Daily Revenue</th></tr></thead><tbody>${dailyRows.length?dailyRows.map(x=>`<tr class="border-b border-slate-100"><td class="p-2 font-bold">${esc(x.j.id)}</td><td class="p-2">${esc(x.cust.name||'')}</td><td class="p-2">${esc(x.cust.mobile||'')}</td><td class="p-2">${esc((x.j.brand||'')+' '+(x.j.model||''))}</td><td class="p-2">${formatDate(x.j.bookingDate)}</td><td class="p-2">${x.del.deliveredAt?formatDate(String(x.del.deliveredAt).slice(0,10)):'—'}</td><td class="p-2 text-right">${formatINR(x.final)}</td><td class="p-2 text-right">${formatINR(x.adv)}</td><td class="p-2 text-right">${formatINR(x.paid)}</td><td class="p-2 text-right font-bold text-rose-700">${formatINR(x.due)}</td><td class="p-2 text-right font-bold text-emerald-700">${formatINR(x.revenue)}</td></tr>`).join(''):`<tr><td colspan="11" class="p-6 text-center text-slate-500">इस तारीख के लिए कोई जॉब रिकॉर्ड नहीं मिला।</td></tr>`}</tbody></table></div><p class="text-[10px] text-slate-500">${showAllDates?'सभी तारीखों के रिकॉर्ड दिखाए गए हैं।':'केवल '+formatDate(selectedDate)+' के रिकॉर्ड दिखाए गए हैं।'}</p></div></div>`;
+     const eligible = mode === 'DELIVERED' ? delivered : (delivered || adv > 0);
+     const revenue = delivered ? (j.status === STATUS.DELIVERED_UNREPAIRED ? Number(del.handlingChargeDeducted || Math.max(0, adv - Number(del.refundAmount || 0))) : final) : adv;
+     return { j, cust, del, rep, dt, adv, paid, final, due, revenue, eligible };
+   }).filter(x => x.eligible && (showAllDates || x.dt === selectedDate)).sort((a, b) => String(a.j.id).localeCompare(String(b.j.id)));
+   const sum = (k) => dailyRows.reduce((a, x) => a + Number(x[k] || 0), 0);
+   const totalDue = sum('due');
+   return `
+   <div class="fade-in space-y-4">
+     <div class="flex flex-wrap items-center justify-between gap-3">
+       <div>
+         <h1 class="text-xl sm:text-2xl font-bold text-brand-900">Daily Report / डेली रिपोर्ट</h1>
+         <p class="text-xs text-slate-500">सिर्फ़ चुनी हुई तारीख के जॉब, पेमेंट और बकाया (Outstanding) का पूरा विवरण</p>
+       </div>
+       ${modeToggleHtml}
+     </div>
+     ${tabsHtml}
+     <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-end gap-3">
+       <label class="text-xs font-bold text-slate-700">रिपोर्ट की तारीख <input type="date" value="${showAllDates ? '' : selectedDate}" onchange="state.reportDate=this.value||'ALL';renderApp()" class="block mt-1 border border-slate-300 rounded-lg px-3 py-2" /></label>
+       <button onclick="state.reportDate='ALL';renderApp()" class="px-3 py-2 rounded-lg text-xs font-bold border ${showAllDates ? 'bg-brand-900 text-white' : 'bg-white text-slate-700'}">All Dates / सभी तारीखें</button>
+       <div class="text-xs text-slate-500">${showAllDates ? 'सभी तारीखों के रिकॉर्ड दिख रहे हैं।' : 'चुनी हुई तारीख के रिकॉर्ड दिख रहे हैं।'}</div>
+     </div>
+     <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+       <div class="bg-brand-900 text-white rounded-xl p-3"><div class="text-[11px] text-blue-200">Jobs</div><div class="text-xl font-bold">${dailyRows.length}</div></div>
+       <div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">आज की Revenue</div><div class="text-lg font-bold text-emerald-700">${formatINR(sum('revenue'))}</div></div>
+       <div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">Advance</div><div class="text-lg font-bold">${formatINR(sum('adv'))}</div></div>
+       <div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">आज प्राप्त पेमेंट</div><div class="text-lg font-bold">${formatINR(sum('paid'))}</div></div>
+       <button type="button" onclick="openReportOutstandingModal('${showAllDates ? 'ALL' : 'DATE'}', '${showAllDates ? '' : selectedDate}', '${showAllDates ? 'All Dates Outstanding' : formatDate(selectedDate) + ' Outstanding'}')" class="text-left bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-xl p-3 transition">
+         <div class="text-[11px] font-bold text-rose-800">Outstanding (बकाया)</div>
+         <div class="text-lg font-bold text-rose-700">${formatINR(totalDue)}</div>
+         <div class="text-[10px] text-rose-600 font-semibold mt-0.5">View Details →</div>
+       </button>
+     </div>
+     <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-3">
+       <h2 class="font-bold text-sm text-brand-900">${showAllDates ? 'All Dates / सभी तारीखें' : formatDate(selectedDate)} — Full Job Details</h2>
+       <div class="overflow-x-auto">
+         <table class="w-full text-xs text-left min-w-[1080px]">
+           <thead class="bg-slate-50 text-slate-600">
+             <tr><th class="p-2">Job ID</th><th class="p-2">Customer Name</th><th class="p-2">Contact Number</th><th class="p-2">Equipment</th><th class="p-2">Booking Date</th><th class="p-2">Delivery Date</th><th class="p-2 text-right">Final Bill</th><th class="p-2 text-right">Advance</th><th class="p-2 text-right">Paid Now</th><th class="p-2 text-right">Outstanding</th><th class="p-2 text-right">Daily Revenue</th><th class="p-2 text-center">View</th></tr>
+           </thead>
+           <tbody>
+             ${dailyRows.length ? dailyRows.map(x => `<tr class="border-b border-slate-100 hover:bg-slate-50"><td class="p-2 font-bold">${esc(x.j.id)}</td><td class="p-2">${esc(x.cust.name || '')}</td><td class="p-2">${esc(x.cust.mobile || '')}</td><td class="p-2">${esc((x.j.brand || '') + ' ' + (x.j.model || ''))}</td><td class="p-2">${formatDate(x.j.bookingDate)}</td><td class="p-2">${x.del.deliveredAt ? formatDate(String(x.del.deliveredAt).slice(0, 10)) : '—'}</td><td class="p-2 text-right">${formatINR(x.final)}</td><td class="p-2 text-right">${formatINR(x.adv)}</td><td class="p-2 text-right">${formatINR(x.paid)}</td><td class="p-2 text-right font-bold ${x.due > 0 ? 'text-rose-700' : 'text-slate-400'}">${formatINR(x.due)}</td><td class="p-2 text-right font-bold text-emerald-700">${formatINR(x.revenue)}</td><td class="p-2 text-center"><button onclick="navigate('job-detail',{jobId:'${esc(x.j.id)}'})" class="px-2 py-1 rounded bg-brand-900 text-white text-[10px] font-bold">View</button></td></tr>`).join('') : `<tr><td colspan="12" class="p-6 text-center text-slate-500">इस तारीख के लिए कोई जॉब रिकॉर्ड नहीं मिला।</td></tr>`}
+           </tbody>
+         </table>
+       </div>
+       <p class="text-[10px] text-slate-500">${showAllDates ? 'सभी तारीखों के रिकॉर्ड दिखाए गए हैं।' : 'केवल ' + formatDate(selectedDate) + ' के रिकॉर्ड दिखाए गए हैं।'}</p>
+     </div>
+   </div>`;
  }
- const now = new Date();
- const months = [];
- for (let i = 11; i >= 0; i--) {
- const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
- const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
- const label = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
- months.push({ key, label, rev: 0, exp: 0 });
- }
- const monthMap = Object.fromEntries(months.map(m => [m.key, m]));
- const dayMap = {};
+
+ // Shared aggregation for MONTHLY, YEARLY, GRAPH
+ const monthMap = {};
  const yearMap = {};
-
- let totalRev = 0, totalExp = 0, countedJobs = 0, totalAdvCounted = 0, totalHandlingCounted = 0;
- const addRev = (amt, dtStr) => {
- if (amt <= 0) return;
- const ym = (dtStr || todayISO()).slice(0, 7);
- const yr = (dtStr || todayISO()).slice(0, 4);
- const dayKey = (dtStr || todayISO()).slice(0, 10);
- totalRev += amt;
- if (!dayMap[dayKey]) dayMap[dayKey] = { date: dayKey, rev: 0, exp: 0, jobs: 0 };
- dayMap[dayKey].rev += amt; dayMap[dayKey].jobs += 1;
- if (monthMap[ym]) monthMap[ym].rev += amt;
- if (!yearMap[yr]) yearMap[yr] = { year: yr, rev: 0, exp: 0 };
- yearMap[yr].rev += amt;
+ const ensureMonth = (ym) => {
+   if (!monthMap[ym]) monthMap[ym] = { key: ym, year: ym.slice(0, 4), rev: 0, exp: 0, due: 0, jobs: 0 };
+   return monthMap[ym];
  };
- (DB.jobs || []).forEach(j => {
- const del = DB.deliveries[j.id];
- const rep = DB.repairs[j.id];
- const adv = Number(j.advanceAmount || 0);
- const handling = Number(del?.handlingChargeDeducted || 0);
- const refund = Number(del?.refundAmount || 0);
- const isUnrep = j.status === STATUS.DELIVERED_UNREPAIRED;
- const isDel = j.status === STATUS.DELIVERED;
+ const ensureYear = (yr) => {
+   if (!yearMap[yr]) yearMap[yr] = { year: yr, rev: 0, exp: 0, due: 0, jobs: 0 };
+   return yearMap[yr];
+ };
+ availableYears.forEach(yr => ensureYear(yr));
 
- if (mode === 'DELIVERED') {
- if (isDel) {
- const amt = Number(rep?.finalAmount || 0);
- const dtStr = (del?.deliveredAt || rep?.completionDate || j.bookingDate || todayISO()).slice(0, 10);
- if (amt > 0) { addRev(amt, dtStr); countedJobs++; }
- } else if (isUnrep) {
- const dtStr = (del?.deliveredAt || j.bookingDate || todayISO()).slice(0, 10);
- // Net earned on unrepaired return: handling charge (if any) minus any refund
- const netUnrep = Math.max(0, handling > 0 ? handling : (adv - refund));
- if (netUnrep > 0) { addRev(netUnrep, dtStr); countedJobs++; totalHandlingCounted += netUnrep; }
+ // Pre-populate 12 months for the selected year (when specific year is selected)
+ if (selectedYear !== 'ALL') {
+   for (let m = 1; m <= 12; m++) {
+     ensureMonth(`${selectedYear}-${String(m).padStart(2, '0')}`);
+   }
  }
- } else {
- // ADV_DEL: Advance + Delivered (no double-counting advance on unrepaired returns)
- if (isDel) {
- const amt = Number(rep?.finalAmount || 0);
- const dtStr = (del?.deliveredAt || rep?.completionDate || j.bookingDate || todayISO()).slice(0, 10);
- if (amt > 0) { addRev(amt, dtStr); countedJobs++; }
- } else if (isUnrep) {
- const dtStr = (del?.deliveredAt || j.bookingDate || todayISO()).slice(0, 10);
- const netUnrep = Math.max(0, handling > 0 ? handling : (adv - refund));
- if (netUnrep > 0) { addRev(netUnrep, dtStr); countedJobs++; totalHandlingCounted += netUnrep; }
- } else if (adv > 0) {
- const dtStr = (j.bookingDate || todayISO()).slice(0, 10);
- addRev(adv, dtStr); totalAdvCounted += adv;
- }
- }
+
+ let totalRev = 0, totalExp = 0, totalDue = 0, countedJobs = 0;
+
+ (DB.jobs || []).forEach(j => {
+   const del = DB.deliveries?.[j.id];
+   const rep = DB.repairs?.[j.id];
+   const adv = Number(j.advanceAmount || 0);
+   const handling = Number(del?.handlingChargeDeducted || 0);
+   const refund = Number(del?.refundAmount || 0);
+   const isUnrep = j.status === STATUS.DELIVERED_UNREPAIRED;
+   const isDel = j.status === STATUS.DELIVERED;
+   const dtStr = (isDel || isUnrep)
+     ? (del?.deliveredAt || rep?.completionDate || j.bookingDate || todayISO()).slice(0, 10)
+     : (j.bookingDate || todayISO()).slice(0, 10);
+   const ym = dtStr.slice(0, 7);
+   const yr = dtStr.slice(0, 4);
+
+   // Outstanding (strictly Delivered & non-transferred)
+   const jobDue = (isDel && !j.balanceTransferredToJobId) ? getJobBalanceBreakdown(j).balance : 0;
+   if (jobDue > 0) {
+     ensureMonth(ym).due += jobDue;
+     ensureYear(yr).due += jobDue;
+     if (selectedYear === 'ALL' || yr === selectedYear) totalDue += jobDue;
+   }
+
+   // Revenue
+   let rev = 0;
+   let countJob = false;
+   if (mode === 'DELIVERED') {
+     if (isDel) { rev = Number(rep?.finalAmount || 0); countJob = rev > 0; }
+     else if (isUnrep) { rev = Math.max(0, handling > 0 ? handling : (adv - refund)); countJob = rev > 0; }
+   } else {
+     if (isDel) { rev = Number(rep?.finalAmount || 0); countJob = rev > 0; }
+     else if (isUnrep) { rev = Math.max(0, handling > 0 ? handling : (adv - refund)); countJob = rev > 0; }
+     else if (adv > 0) { rev = adv; }
+   }
+   if (rev > 0) {
+     ensureMonth(ym).rev += rev;
+     ensureYear(yr).rev += rev;
+     if (countJob) { ensureMonth(ym).jobs += 1; ensureYear(yr).jobs += 1; }
+     if (selectedYear === 'ALL' || yr === selectedYear) {
+       totalRev += rev;
+       if (countJob) countedJobs += 1;
+     }
+   }
  });
 
  (DB.purchases || []).forEach(p => {
- const amt = Number(p.total || 0);
- const dtStr = (p.date || todayISO()).slice(0, 10);
- const ym = dtStr.slice(0, 7);
- const yr = dtStr.slice(0, 4);
- totalExp += amt;
- if (!dayMap[dtStr]) dayMap[dtStr] = { date: dtStr, rev: 0, exp: 0, jobs: 0 };
- dayMap[dtStr].exp += amt;
- if (monthMap[ym]) monthMap[ym].exp += amt;
- if (!yearMap[yr]) yearMap[yr] = { year: yr, rev: 0, exp: 0 };
- yearMap[yr].exp += amt;
+   const amt = Number(p.total || 0);
+   const dtStr = (p.date || todayISO()).slice(0, 10);
+   const ym = dtStr.slice(0, 7);
+   const yr = dtStr.slice(0, 4);
+   if (amt > 0) {
+     ensureMonth(ym).exp += amt;
+     ensureYear(yr).exp += amt;
+     if (selectedYear === 'ALL' || yr === selectedYear) totalExp += amt;
+   }
  });
 
- const years = Object.values(yearMap).sort((a, b) => a.year.localeCompare(b.year));
- const maxMonthRev = Math.max(1000, ...months.map(m => Math.max(m.rev, m.exp)));
- const maxYearRev = Math.max(1000, ...years.map(y => Math.max(y.rev, y.exp)));
+ const yearFilterHtml = `
+ <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
+   <span class="text-xs font-bold text-slate-700">साल चुनें (Year Filter):</span>
+   <select onchange="state.reportYear=this.value; renderApp()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold bg-white text-brand-900">
+     <option value="ALL" ${selectedYear === 'ALL' ? 'selected' : ''}>All Years / सभी साल</option>
+     ${availableYears.map(yr => `<option value="${yr}" ${selectedYear === yr ? 'selected' : ''}>${yr}</option>`).join('')}
+   </select>
+   <span class="text-[11px] text-slate-500 ml-1">${selectedYear === 'ALL' ? 'सभी सालों का कुल रिकॉर्ड दिख रहा है' : `सिर्फ़ ${selectedYear} का रिकॉर्ड दिख रहा है`}</span>
+ </div>`;
+
+ const monthsForView = Object.values(monthMap)
+   .filter(m => selectedYear === 'ALL' || m.year === selectedYear)
+   .sort((a, b) => a.key.localeCompare(b.key));
+ const yearsSorted = Object.values(yearMap).sort((a, b) => b.year.localeCompare(a.year));
  const net = totalRev - totalExp;
+ const formatMonthLabel = (ym) => {
+   const [yy, mm] = ym.split('-');
+   const d = new Date(Number(yy), Number(mm) - 1, 1);
+   return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+ };
+
+ const summaryCardsHtml = `
+ <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+   <div class="bg-brand-900 text-white rounded-2xl p-4">
+     <div class="text-xs text-blue-200">Total Revenue (${countedJobs} Jobs)</div>
+     <div class="text-xl sm:text-2xl font-bold mt-1">${formatINR(totalRev)}</div>
+   </div>
+   <div class="bg-white border border-slate-200 rounded-2xl p-4">
+     <div class="text-xs text-slate-500">Total Purchase Spend</div>
+     <div class="text-xl sm:text-2xl font-bold text-rose-600 mt-1">${formatINR(totalExp)}</div>
+   </div>
+   <div class="rounded-2xl p-4 border ${net >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">
+     <div class="text-xs ${net >= 0 ? 'text-emerald-800' : 'text-rose-800'}">Approx. Net (Rev − Purchase)</div>
+     <div class="text-xl sm:text-2xl font-bold ${net >= 0 ? 'text-emerald-800' : 'text-rose-700'} mt-1">${formatINR(net)}</div>
+   </div>
+   <button type="button" onclick="openReportOutstandingModal('${selectedYear === 'ALL' ? 'ALL' : 'YEAR'}', '${selectedYear === 'ALL' ? '' : selectedYear}', '${selectedYear === 'ALL' ? 'All Years Outstanding' : selectedYear + ' Outstanding'}')" class="text-left rounded-2xl p-4 bg-rose-50 border-2 border-rose-200 hover:bg-rose-100 transition">
+     <div class="text-xs font-bold text-rose-800">Outstanding (बकाया)</div>
+     <div class="text-xl sm:text-2xl font-bold text-rose-700 mt-1">${formatINR(totalDue)}</div>
+     <div class="text-[11px] font-bold text-rose-600 mt-1">View Details →</div>
+   </button>
+ </div>`;
+
+ // 2) MONTHLY REPORT
+ if (periodView === 'MONTHLY') {
+   const mRows = [...monthsForView].reverse();
+   return `
+   <div class="fade-in space-y-4">
+     <div class="flex flex-wrap items-center justify-between gap-3">
+       <div>
+         <h1 class="text-xl sm:text-2xl font-bold text-brand-900">Monthly Report / मंथली रिपोर्ट</h1>
+         <p class="text-xs text-slate-500">महीने के हिसाब से कमाई, खरीद, नेट और बकाया (Outstanding) — View दबाकर पूरा विवरण देखें</p>
+       </div>
+       ${modeToggleHtml}
+     </div>
+     ${tabsHtml}
+     ${yearFilterHtml}
+     ${summaryCardsHtml}
+     <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+       <h2 class="text-sm font-bold text-brand-900">Monthly Breakdown (${selectedYear === 'ALL' ? 'All Years' : selectedYear})</h2>
+       <div class="overflow-x-auto">
+         <table class="w-full text-xs text-left min-w-[680px]">
+           <thead>
+             <tr class="border-b bg-slate-50 text-slate-600">
+               <th class="p-2.5">Month / महीना</th>
+               <th class="p-2.5 text-right">Jobs</th>
+               <th class="p-2.5 text-right">Revenue</th>
+               <th class="p-2.5 text-right">Purchase</th>
+               <th class="p-2.5 text-right">Net</th>
+               <th class="p-2.5 text-right">Outstanding (बकाया)</th>
+               <th class="p-2.5 text-center">Action</th>
+             </tr>
+           </thead>
+           <tbody>
+             ${mRows.length ? mRows.map(r => `
+             <tr class="border-b border-slate-100 hover:bg-slate-50">
+               <td class="p-2.5 font-bold text-brand-900">${formatMonthLabel(r.key)}</td>
+               <td class="p-2.5 text-right">${r.jobs}</td>
+               <td class="p-2.5 text-right text-emerald-700 font-semibold">${formatINR(r.rev)}</td>
+               <td class="p-2.5 text-right text-rose-600">${formatINR(r.exp)}</td>
+               <td class="p-2.5 text-right font-bold">${formatINR(r.rev - r.exp)}</td>
+               <td class="p-2.5 text-right font-bold ${r.due > 0 ? 'text-rose-700' : 'text-slate-400'}">
+                 ${r.due > 0 ? `<button type="button" onclick="openReportOutstandingModal('MONTH', '${r.key}', '${formatMonthLabel(r.key)} Outstanding')" class="underline hover:text-rose-900">${formatINR(r.due)}</button>` : formatINR(0)}
+               </td>
+               <td class="p-2.5 text-center">
+                 ${r.due > 0 ? `<button type="button" onclick="openReportOutstandingModal('MONTH', '${r.key}', '${formatMonthLabel(r.key)} Outstanding')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold">View Due</button>` : `<span class="text-slate-400 text-[10px]">—</span>`}
+               </td>
+             </tr>`).join('') : `<tr><td colspan="7" class="p-6 text-center text-slate-500">इस अवधि का कोई रिकॉर्ड नहीं है।</td></tr>`}
+           </tbody>
+         </table>
+       </div>
+     </div>
+   </div>`;
+ }
+
+ // 3) YEARLY REPORT
+ if (periodView === 'YEARLY') {
+   const maxY = Math.max(1000, ...yearsSorted.map(y => Math.max(y.rev, y.exp, y.due)));
+   return `
+   <div class="fade-in space-y-4">
+     <div class="flex flex-wrap items-center justify-between gap-3">
+       <div>
+         <h1 class="text-xl sm:text-2xl font-bold text-brand-900">Yearly Report / सालाना रिपोर्ट</h1>
+         <p class="text-xs text-slate-500">हर साल का अलग-अलग हिसाब (Revenue, Purchase, Net और Outstanding)</p>
+       </div>
+       ${modeToggleHtml}
+     </div>
+     ${tabsHtml}
+     <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+       <h2 class="text-sm font-bold text-brand-900">Year-wise Summary (साल-दर-साल विवरण)</h2>
+       <div class="overflow-x-auto">
+         <table class="w-full text-xs text-left min-w-[700px]">
+           <thead>
+             <tr class="border-b bg-slate-50 text-slate-600">
+               <th class="p-2.5">Year / साल</th>
+               <th class="p-2.5 text-right">Jobs</th>
+               <th class="p-2.5 text-right">Revenue</th>
+               <th class="p-2.5 text-right">Purchase</th>
+               <th class="p-2.5 text-right">Net</th>
+               <th class="p-2.5 text-right">Outstanding (बकाया)</th>
+               <th class="p-2.5 text-center">Actions</th>
+             </tr>
+           </thead>
+           <tbody>
+             ${yearsSorted.map(y => `
+             <tr class="border-b border-slate-100 hover:bg-slate-50">
+               <td class="p-2.5 font-bold text-sm text-brand-900">${y.year}</td>
+               <td class="p-2.5 text-right">${y.jobs}</td>
+               <td class="p-2.5 text-right font-semibold text-emerald-700">${formatINR(y.rev)}</td>
+               <td class="p-2.5 text-right text-rose-600">${formatINR(y.exp)}</td>
+               <td class="p-2.5 text-right font-bold">${formatINR(y.rev - y.exp)}</td>
+               <td class="p-2.5 text-right font-bold ${y.due > 0 ? 'text-rose-700' : 'text-slate-400'}">${formatINR(y.due)}</td>
+               <td class="p-2.5 text-center whitespace-nowrap space-x-1">
+                 <button type="button" onclick="state.reportYear='${y.year}'; state.reportPeriod='MONTHLY'; renderApp()" class="px-2.5 py-1 rounded-lg bg-brand-900 hover:bg-brand-800 text-white text-[10px] font-bold">Open Months</button>
+                 ${y.due > 0 ? `<button type="button" onclick="openReportOutstandingModal('YEAR', '${y.year}', '${y.year} Outstanding')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold">View Due</button>` : ''}
+               </td>
+             </tr>`).join('')}
+           </tbody>
+         </table>
+       </div>
+     </div>
+     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+       <h2 class="text-sm font-bold text-brand-900">Yearly Comparison Bars</h2>
+       <div class="flex flex-wrap gap-3 text-[11px]">
+         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-brand-900"></span> Revenue</span>
+         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span> Purchase</span>
+         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span> Outstanding</span>
+       </div>
+       <div class="space-y-4">
+         ${yearsSorted.map(y => `
+         <div class="space-y-1 text-xs">
+           <div class="flex justify-between font-bold">
+             <span>${y.year}</span>
+             <span>Rev: ${formatINR(y.rev)} · Spend: ${formatINR(y.exp)} · Due: <span class="text-rose-700">${formatINR(y.due)}</span></span>
+           </div>
+           <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden"><div class="bg-brand-900 h-full" style="width:${Math.round((y.rev / maxY) * 100)}%"></div></div>
+           <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden"><div class="bg-rose-400 h-full" style="width:${Math.round((y.exp / maxY) * 100)}%"></div></div>
+           <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden"><div class="bg-amber-500 h-full" style="width:${Math.round((y.due / maxY) * 100)}%"></div></div>
+         </div>`).join('')}
+       </div>
+     </div>
+   </div>`;
+ }
+
+ // 4) OVERVIEW GRAPH (default)
+ const graphMonths = selectedYear === 'ALL' ? monthsForView.slice(-12) : monthsForView;
+ const maxMonthVal = Math.max(1000, ...graphMonths.map(m => Math.max(m.rev, m.exp, m.due)));
+ const maxYearVal = Math.max(1000, ...yearsSorted.map(y => Math.max(y.rev, y.exp, y.due)));
 
  return `
  <div class="fade-in space-y-5">
- <div class="flex flex-wrap items-center justify-between gap-3">
- <div>
- <h1 class="text-xl sm:text-2xl font-bold text-brand-900">Revenue Reports / कमाई ग्राफ <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 ml-1">Admin Only</span></h1>
- <p class="text-xs text-slate-500 mt-0.5">Monthly & Yearly Repair Revenue vs. Parts Purchase Cost (Daily Report में केवल चुनी हुई तारीख का विवरण)</p>
- </div>
- <div class="flex gap-1.5">
- <button onclick="state.reportMode='DELIVERED'; renderApp()" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${mode === 'DELIVERED' ? 'bg-brand-900 text-white border-brand-900' : 'bg-white text-slate-700 border-slate-200'}">Delivered Only</button>
- <button onclick="state.reportMode='ADV_DEL'; renderApp()" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${mode === 'ADV_DEL' ? 'bg-brand-900 text-white border-brand-900' : 'bg-white text-slate-700 border-slate-200'}">Advance + Delivered</button>
- </div>
- <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
- <button onclick="state.reportPeriod='DAILY'; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border ${periodView === 'DAILY' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200'}">Daily Report / डेली रिपोर्ट</button>
- <button onclick="state.reportPeriod='MONTHLY'; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border ${periodView === 'MONTHLY' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200'}">Monthly Report / मंथली रिपोर्ट</button>
- <button onclick="state.reportPeriod=''; renderApp()" class="px-3.5 py-2 rounded-lg text-xs font-bold border ${!periodView ? 'bg-slate-100 text-slate-800 border-slate-300' : 'bg-white text-slate-600 border-slate-200'}">Overview / पूरा ग्राफ</button>
- </div>
- </div>
+   <div class="flex flex-wrap items-center justify-between gap-3">
+     <div>
+       <h1 class="text-xl sm:text-2xl font-bold text-brand-900">Revenue Reports / कमाई ग्राफ <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 ml-1">Admin Only</span></h1>
+       <p class="text-xs text-slate-500 mt-0.5">Daily, Monthly, Yearly और पूरा ग्राफ — Revenue, Purchase और Outstanding (बकाया) के साथ</p>
+     </div>
+     ${modeToggleHtml}
+   </div>
+   ${tabsHtml}
+   ${yearFilterHtml}
+   ${summaryCardsHtml}
 
- ${periodView ? (() => {
- const rows = periodView === 'DAILY'
- ? Object.values(dayMap).sort((a,b) => b.date.localeCompare(a.date)).slice(0, 60)
- : months.slice().reverse().map(m => ({ date: m.key, rev: m.rev, exp: m.exp, jobs: 0 }));
- return `<div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
- <h2 class="text-sm font-bold text-brand-900">${periodView === 'DAILY' ? 'Daily Report / दिनवार रिपोर्ट' : 'Monthly Report / महीनेवार रिपोर्ट'}</h2>
- <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead><tr class="border-b bg-slate-50 text-slate-600"><th class="p-2">${periodView === 'DAILY' ? 'Date' : 'Month'}</th><th class="p-2 text-right">Revenue</th><th class="p-2 text-right">Purchase</th><th class="p-2 text-right">Net</th>${periodView === 'DAILY' ? '<th class="p-2 text-right">Jobs</th>' : ''}</tr></thead><tbody>
- ${rows.length ? rows.map(r => `<tr class="border-b border-slate-100"><td class="p-2 font-semibold">${periodView === 'DAILY' ? formatDate(r.date) : r.date}</td><td class="p-2 text-right text-emerald-700 font-semibold">${formatINR(r.rev)}</td><td class="p-2 text-right text-rose-600">${formatINR(r.exp)}</td><td class="p-2 text-right font-bold">${formatINR(r.rev-r.exp)}</td>${periodView === 'DAILY' ? `<td class="p-2 text-right">${r.jobs}</td>` : ''}</tr>`).join('') : `<tr><td colspan="5" class="p-4 text-center text-slate-500">इस अवधि का कोई रिकॉर्ड नहीं है।</td></tr>`}
- </tbody></table></div>
- <p class="text-[10px] text-slate-500">रिपोर्ट मौजूदा सेव किए गए जॉब, डिलीवरी और Purchase रिकॉर्ड से बनती है।</p>
+   <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+     <div class="flex flex-wrap items-center justify-between gap-2">
+       <h2 class="text-sm font-bold text-brand-900">Monthly Revenue, Purchase &amp; Outstanding Graph (${selectedYear === 'ALL' ? 'Last 12 Months' : selectedYear})</h2>
+       <div class="flex items-center gap-3 text-[11px]">
+         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-brand-900"></span> Revenue</span>
+         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span> Purchase</span>
+         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span> Outstanding</span>
+       </div>
+     </div>
+     <div class="overflow-x-auto pb-2">
+       <div class="grid grid-cols-12 gap-2 items-end min-w-[660px] h-56 border-b border-slate-200 pb-1">
+         ${graphMonths.map(m => {
+           const rH = Math.round((m.rev / maxMonthVal) * 145);
+           const eH = Math.round((m.exp / maxMonthVal) * 145);
+           const dH = Math.round((m.due / maxMonthVal) * 145);
+           const shortLbl = new Date(Number(m.key.slice(0,4)), Number(m.key.slice(5,7)) - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+           return `
+           <div class="flex flex-col items-center justify-end h-full gap-1" title="${shortLbl} — Rev: ${formatINR(m.rev)}, Spend: ${formatINR(m.exp)}, Due: ${formatINR(m.due)}">
+             <div class="text-[9px] font-bold text-brand-900">${m.rev > 0 ? '₹' + Math.round(m.rev / 1000 * 10) / 10 + 'k' : ''}</div>
+             <div class="flex items-end gap-0.5 h-[145px]">
+               <div class="w-2.5 bg-brand-900 rounded-t transition-all" style="height:${Math.max(m.rev > 0 ? 4 : 0, rH)}px"></div>
+               <div class="w-2.5 bg-rose-400 rounded-t transition-all" style="height:${Math.max(m.exp > 0 ? 4 : 0, eH)}px"></div>
+               <div class="w-2.5 bg-amber-500 rounded-t transition-all ${m.due > 0 ? 'cursor-pointer hover:opacity-80' : ''}" ${m.due > 0 ? `onclick="openReportOutstandingModal('MONTH', '${m.key}', '${formatMonthLabel(m.key)} Outstanding')"` : ''} style="height:${Math.max(m.due > 0 ? 4 : 0, dH)}px"></div>
+             </div>
+             <div class="text-[9px] text-slate-500 whitespace-nowrap">${shortLbl}</div>
+           </div>`;
+         }).join('')}
+       </div>
+     </div>
+     <p class="text-[10px] text-slate-500">टिप: किसी भी महीने की पीली (Outstanding) बार पर क्लिक करके देख सकते हैं कि किस-किस ग्राहक का पैसा बाकी है।</p>
+   </div>
+
+   <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+     <div class="flex items-center justify-between gap-2">
+       <h2 class="text-sm font-bold text-brand-900">Yearly Summary (साल-दर-साल कमाई और बकाया)</h2>
+       <button onclick="state.reportPeriod='YEARLY'; renderApp()" class="text-xs font-bold text-brand-900 hover:underline">Full Yearly Report →</button>
+     </div>
+     <div class="space-y-3">
+       ${yearsSorted.map(y => `
+       <div class="space-y-1 text-xs">
+         <div class="flex flex-wrap justify-between gap-1 font-bold">
+           <span>${y.year}</span>
+           <span>
+             Rev: <span class="text-brand-900">${formatINR(y.rev)}</span> ·
+             Spend: <span class="text-rose-600">${formatINR(y.exp)}</span> ·
+             Due: ${y.due > 0 ? `<button type="button" onclick="openReportOutstandingModal('YEAR', '${y.year}', '${y.year} Outstanding')" class="text-amber-700 underline hover:text-amber-900">${formatINR(y.due)}</button>` : '<span class="text-slate-400">₹0</span>'} ·
+             Net: <span class="text-emerald-700">${formatINR(y.rev - y.exp)}</span>
+           </span>
+         </div>
+         <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden"><div class="bg-brand-900 h-full" style="width:${Math.round((y.rev / maxYearVal) * 100)}%"></div></div>
+         <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden"><div class="bg-rose-400 h-full" style="width:${Math.round((y.exp / maxYearVal) * 100)}%"></div></div>
+         <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden"><div class="bg-amber-500 h-full" style="width:${Math.round((y.due / maxYearVal) * 100)}%"></div></div>
+       </div>`).join('')}
+     </div>
+   </div>
  </div>`;
- })() : ''}
+}
 
- <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
- <div class="bg-brand-900 text-white rounded-2xl p-4">
- <div class="text-xs text-blue-200">Total Repair Revenue (${countedJobs} Jobs)</div>
- <div class="text-2xl font-bold mt-1">${formatINR(totalRev)}</div>
- </div>
- <div class="bg-white border border-slate-200 rounded-2xl p-4">
- <div class="text-xs text-slate-500">Total Parts Purchase Spend</div>
- <div class="text-2xl font-bold text-rose-600 mt-1">${formatINR(totalExp)}</div>
- </div>
- <div class="rounded-2xl p-4 border ${net >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">
- <div class="text-xs ${net >= 0 ? 'text-emerald-800' : 'text-rose-800'}">Approx. Net (Revenue − Purchase)</div>
- <div class="text-2xl font-bold ${net >= 0 ? 'text-emerald-800' : 'text-rose-700'} mt-1">${formatINR(net)}</div>
- </div>
- </div>
-
- <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
- <div class="flex flex-wrap items-center justify-between gap-2">
- <h2 class="text-sm font-bold text-brand-900">Monthly Revenue Graph (पिछले 12 महीने)</h2>
- <div class="flex items-center gap-3 text-[11px]">
- <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-brand-900"></span> Revenue</span>
- <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span> Purchase</span>
- </div>
- </div>
- <div class="overflow-x-auto pb-2">
- <div class="grid grid-cols-12 gap-2 items-end min-w-[620px] h-52 border-b border-slate-200 pb-1">
- ${months.map(m => {
- const rH = Math.round((m.rev / maxMonthRev) * 145);
- const eH = Math.round((m.exp / maxMonthRev) * 145);
- return `
- <div class="flex flex-col items-center justify-end h-full gap-1" title="${m.label} — Rev: ${formatINR(m.rev)}, Spend: ${formatINR(m.exp)}">
- <div class="text-[9px] font-bold text-brand-900">${m.rev > 0 ? '₹' + Math.round(m.rev / 1000 * 10) / 10 + 'k' : ''}</div>
- <div class="flex items-end gap-0.5 h-[145px]">
- <div class="w-3 bg-brand-900 rounded-t transition-all" style="height:${Math.max(m.rev > 0 ? 4 : 0, rH)}px"></div>
- <div class="w-3 bg-rose-400 rounded-t transition-all" style="height:${Math.max(m.exp > 0 ? 4 : 0, eH)}px"></div>
- </div>
- <div class="text-[9px] text-slate-500 whitespace-nowrap">${m.label}</div>
- </div>
- `;
- }).join('')}
- </div>
- </div>
- </div>
-
- <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
- <h2 class="text-sm font-bold text-brand-900">Yearly Revenue Summary (साल-दर-साल कमाई)</h2>
- ${years.length === 0 ? `<div class="text-xs text-slate-500">अभी कोई Delivered/Ready बिल डेटा नहीं है।</div>` : `
- <div class="space-y-3">
- ${years.map(y => `
- <div class="space-y-1 text-xs">
- <div class="flex justify-between font-bold">
- <span>${y.year}</span>
- <span>Rev: <span class="text-brand-900">${formatINR(y.rev)}</span> · Spend: <span class="text-rose-600">${formatINR(y.exp)}</span> · Net: <span class="text-emerald-700">${formatINR(y.rev - y.exp)}</span></span>
- </div>
- <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden flex">
- <div class="bg-brand-900 h-full" style="width:${Math.round((y.rev / maxYearRev) * 100)}%"></div>
- </div>
- <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
- <div class="bg-rose-400 h-full" style="width:${Math.round((y.exp / maxYearRev) * 100)}%"></div>
- </div>
- </div>
- `).join('')}
- </div>
- `}
- </div>
- </div>
- `;
- }
-
- function attachViewListeners() {
+function attachViewListeners() {
  // Dashboard search
  document.getElementById('inv-search-input')?.addEventListener('input', e => {
  state.invSearch = e.target.value;

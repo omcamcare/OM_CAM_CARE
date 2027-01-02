@@ -373,7 +373,7 @@
  'DELIVERED – UNREPAIRED': { label: 'Delivered – Unrepaired', hi: 'बिना रिपेयर वापसी', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' }
  };
 
- const APP_VERSION = 'v1.2';
+ const APP_VERSION = 'v1.3';
  const DEFAULT_SETTINGS = {
  businessName: 'OM CAM CARE',
  tagline: 'Camera Repair Service',
@@ -865,9 +865,20 @@
  `).join('')}
  </div>
 
+ <!-- Admin & Engineer Work Overview -->
+ ${(() => {
+ const assigned = [...new Set((DB.jobs || []).map(j => (j.assignedEngineer || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ const deliveredCount = (DB.jobs || []).filter(j => j.status === STATUS.DELIVERED || j.status === STATUS.DELIVERED_UNREPAIRED).length;
+ return `<div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+ <div class="flex items-center justify-between gap-2"><div><h2 class="text-sm font-bold text-brand-900">Admin & Engineer Dashboard / एडमिन और इंजीनियर</h2><p class="text-[11px] text-slate-500">काम का सारांश — सेव किए गए जॉब रिकॉर्ड के अनुसार</p></div><span class="rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-900">Admin: ${isAdmin() ? 'Logged In' : 'Overview'}</span></div>
+ <div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="rounded-xl bg-slate-50 border p-3"><div class="text-[10px] text-slate-500">Total Jobs</div><div class="text-xl font-bold text-brand-900">${(DB.jobs||[]).length}</div></div><div class="rounded-xl bg-emerald-50 border border-emerald-100 p-3"><div class="text-[10px] text-emerald-700">Delivered</div><div class="text-xl font-bold text-emerald-800">${deliveredCount}</div></div><div class="rounded-xl bg-indigo-50 border border-indigo-100 p-3 col-span-2 sm:col-span-1"><div class="text-[10px] text-indigo-700">Assigned Engineers</div><div class="text-xl font-bold text-indigo-900">${assigned.length}</div></div></div>
+ ${assigned.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">${assigned.map(name=>{const jobs=(DB.jobs||[]).filter(j=>(j.assignedEngineer||'').trim()===name);const active=jobs.filter(j=>![STATUS.DELIVERED,STATUS.DELIVERED_UNREPAIRED].includes(j.status)).length;return `<button onclick="state.jobSearch=${JSON.stringify(name)};navigate('jobs')" class="text-left rounded-xl border border-slate-200 p-3 hover:bg-slate-50"><div class="font-bold text-sm text-slate-800">👨‍🔧 ${esc(name)}</div><div class="text-[11px] text-slate-500 mt-1">कुल ${jobs.length} जॉब · चालू ${active} · पूरे ${jobs.length-active}</div></button>`}).join('')}</div>` : `<p class="text-xs text-slate-400">अभी किसी जॉब में Engineer assign नहीं किया गया है।</p>`}
+ </div>`;
+ })()}
+
  <!-- Customer Outstanding Summary -->
  ${(() => {
- const dueJobs=(DB.jobs||[]).map(j=>({j,c:getCustomer(j.customerId),due:getJobBalanceBreakdown(j).balance})).filter(x=>x.due>0);
+ const dueJobs=(DB.jobs||[]).map(j=>({j,c:getCustomer(j.customerId),due:getJobBalanceBreakdown(j).balance})).filter(x=>x.due>0 && x.j.status===STATUS.DELIVERED);
  const totalDue=dueJobs.reduce((n,x)=>n+x.due,0);
  const customerCount=new Set(dueJobs.map(x=>x.j.customerId)).size;
  return `<button onclick=\"state.view='outstanding';renderApp()\" class=\"w-full text-left rounded-2xl border border-rose-200 bg-rose-50 p-4 hover:shadow-md transition\">
@@ -986,9 +997,7 @@
  <div class="text-xs text-slate-500 truncate">${esc(j.brand)} ${esc(j.model)} — ${esc(j.complaint)}</div>
  </div>
  <div class="flex items-center gap-2 shrink-0">
- <button onclick="openSlipModal('${j.id}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-medium" title="Receiving Slip">
- <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
- </button>
+ ${(j.status === STATUS.DELIVERED || j.status === STATUS.DELIVERED_UNREPAIRED) ? '' : `<button onclick="openSlipModal('${j.id}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-medium" title="Receiving Slip"><i data-lucide="file-text" class="w-3.5 h-3.5"></i></button>`}
  ${(j.status === STATUS.DELIVERED || j.status === STATUS.DELIVERED_UNREPAIRED)
  ? `<button onclick="navigate('job-detail', { jobId: '${j.id}' })" class="px-3.5 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold">View</button>`
  : `<button onclick="navigate('job-detail', { jobId: '${j.id}' })" class="px-3.5 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold">Update</button>`}
@@ -1699,9 +1708,7 @@
 })()}</td>
  <td class="py-3 px-4">${statusBadge(j.status, j)}</td>
  <td class="py-3 px-4 text-right whitespace-nowrap">
- <button onclick="openSlipModal('${j.id}')" class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 mr-1" title="Receiving Slip PDF">
- <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
- </button>
+ ${(j.status === STATUS.DELIVERED || j.status === STATUS.DELIVERED_UNREPAIRED) ? '' : `<button onclick="openSlipModal('${j.id}')" class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 mr-1" title="Receiving Slip PDF"><i data-lucide="file-text" class="w-3.5 h-3.5"></i></button>`}
  ${(j.status === STATUS.DELIVERED || j.status === STATUS.DELIVERED_UNREPAIRED)
  ? `<button onclick="navigate('job-detail', { jobId: '${j.id}' })" class="px-3 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold">View</button>`
  : `<button onclick="navigate('job-detail', { jobId: '${j.id}' })" class="px-3 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold">Update</button>`}
@@ -1746,9 +1753,7 @@
 })()}</span>
  </div>
  <div class="flex gap-2 pt-1">
- <button onclick="openSlipModal('${j.id}')" class="flex-1 py-2 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1">
- <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Slip PDF
- </button>
+ ${(j.status === STATUS.DELIVERED || j.status === STATUS.DELIVERED_UNREPAIRED) ? '' : `<button onclick="openSlipModal('${j.id}')" class="flex-1 py-2 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Slip PDF</button>`}
  ${(j.status === STATUS.DELIVERED || j.status === STATUS.DELIVERED_UNREPAIRED)
  ? `<button onclick="navigate('job-detail', { jobId: '${j.id}' })" class="flex-1 py-2 rounded-lg bg-slate-600 text-white text-xs font-semibold">View Slip</button>`
  : `<button onclick="navigate('job-detail', { jobId: '${j.id}' })" class="flex-1 py-2 rounded-lg bg-brand-900 text-white text-xs font-semibold">Update Job</button>`}
@@ -2149,7 +2154,7 @@
  <button type="button" onclick="sendDeliveryBillOnWhatsApp('${job.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
  <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Send Bill WA
  </button>
- <button onclick="openSlipModal('${job.id}')" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold">Receiving Slip</button>
+ 
  </div>
  ` : `<button onclick="openSlipModal('${job.id}')" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold">View Receiving Slip</button>`}
  </div>
@@ -2175,9 +2180,7 @@
  <button onclick="navigate('new-job')" class="px-3.5 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
  <i data-lucide="plus-circle" class="w-4 h-4"></i> New Job Booking
  </button>
- <button onclick="openSlipModal('${job.id}')" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5">
- <i data-lucide="file-text" class="w-4 h-4"></i> Receiving PDF
- </button>
+ ${!isClosed ? `<button onclick="openSlipModal('${job.id}')" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"><i data-lucide="file-text" class="w-4 h-4"></i> Receiving PDF</button>` : ''}
  ${!isClosed ? `
  <button onclick="openInstantDeliveryModal('${job.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
  <i data-lucide="zap" class="w-4 h-4"></i> Instant Delivery (OTP)
@@ -4929,12 +4932,12 @@
 
  function renderOutstandingView() {
  if (!isAdmin()) return `<div class=\"rounded-xl border border-rose-200 bg-rose-50 p-5 text-rose-800\">यह विवरण सिर्फ Admin के लिए है।</div>`;
- const rows=(DB.jobs||[]).map(j=>({j,c:getCustomer(j.customerId)||{},due:getJobBalanceBreakdown(j).balance})).filter(x=>x.due>0 && !x.j.balanceTransferredToJobId).sort((a,b)=>b.due-a.due);
+ const rows=(DB.jobs||[]).map(j=>({j,c:getCustomer(j.customerId)||{},due:getJobBalanceBreakdown(j).balance})).filter(x=>x.due>0 && !x.j.balanceTransferredToJobId && x.j.status===STATUS.DELIVERED).sort((a,b)=>b.due-a.due);
  const grouped=new Map();
  rows.forEach(x=>{const id=x.j.customerId||'unknown';if(!grouped.has(id))grouped.set(id,{customer:x.c,jobs:[],due:0});const g=grouped.get(id);g.jobs.push(x);g.due+=x.due;});
  const customers=[...grouped.values()].sort((a,b)=>b.due-a.due);
  const total=rows.reduce((n,x)=>n+x.due,0);
- return `<div class=\"fade-in space-y-4\"><div class=\"flex items-center justify-between gap-2\"><div><h1 class=\"text-xl font-bold text-brand-900\">Customer Outstanding / ग्राहकों का बकाया</h1><p class=\"text-xs text-slate-500\">किस ग्राहक का कितना पैसा बाकी है — जॉब के हिसाब से पूरा विवरण</p></div><button onclick=\"navigate('dashboard')\" class=\"rounded-lg border px-3 py-2 text-xs font-bold\">← Dashboard</button></div>
+ return `<div class=\"fade-in space-y-4\"><div class=\"flex items-center justify-between gap-2\"><div><h1 class=\"text-xl font-bold text-brand-900\">Customer Outstanding / ग्राहकों का बकाया</h1><p class=\"text-xs text-slate-500\">केवल Delivered जॉब में किस ग्राहक का कितना पैसा बाकी है — जॉब के हिसाब से पूरा विवरण</p></div><button onclick=\"navigate('dashboard')\" class=\"rounded-lg border px-3 py-2 text-xs font-bold\">← Dashboard</button></div>
  <div class=\"rounded-xl bg-rose-700 p-4 text-white\"><div class=\"text-xs\">कुल बकाया राशि</div><div class=\"text-2xl font-bold\">${formatINR(total)}</div><div class=\"text-xs text-rose-100 mt-1\">${customers.length} ग्राहक · ${rows.length} जॉब</div></div>
  <div class=\"space-y-3\">${customers.length?customers.map(g=>`<div class=\"rounded-xl border border-slate-200 bg-white p-3\"><div class=\"flex flex-wrap justify-between gap-2\"><div><div class=\"font-bold text-slate-900\">${esc(g.customer.name||'नाम उपलब्ध नहीं')}</div><div class=\"text-xs text-slate-500\">${esc(g.customer.mobile||'मोबाइल उपलब्ध नहीं')}</div></div><div class=\"font-bold text-rose-700\">${formatINR(g.due)}</div></div><div class=\"mt-2 divide-y divide-slate-100\">${g.jobs.map(x=>`<button onclick=\"navigate('job-detail',{jobId:${JSON.stringify(String(x.j.id))}})\" class=\"w-full flex justify-between gap-2 py-2 text-left text-xs hover:bg-slate-50\"><span><b>${esc(x.j.id)}</b> · ${esc((x.j.brand||'')+' '+(x.j.model||''))}<span class=\"block text-slate-400\">${formatDate(x.j.bookingDate)}</span></span><b class=\"text-rose-700 whitespace-nowrap\">${formatINR(x.due)} →</b></button>`).join('')}</div></div>`).join(''):`<div class=\"rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center text-sm font-semibold text-emerald-800\">अभी किसी ग्राहक का बकाया नहीं है।</div>`}</div></div>`;
  }

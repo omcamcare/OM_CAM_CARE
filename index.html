@@ -2581,6 +2581,11 @@
  <label class="block text-xs font-semibold text-slate-600 mb-1">Shop Address</label>
  <input id="set-address" type="text" value="${esc(s.address)}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
  </div>
+ <div class="sm:col-span-2">
+ <label class="block text-xs font-semibold text-slate-600 mb-1">Default Testing / Handling Charge (₹) — Unrepaired Return के लिए</label>
+ <input id="set-handling-charge" type="number" min="0" value="${Number(s.defaultHandlingCharge ?? 200)}" class="w-full sm:w-48 border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold text-brand-900" />
+ <p class="text-[10px] text-slate-500 mt-1">यह चार्ज हर नई बुकिंग और Unrepaired Return में अपने-आप फिक्स रहेगा (जैसे ₹200 या भविष्य में ₹500)। ज़रूरत पड़ने पर अनटिक करके ₹0 किया जा सकता है।</p>
+ </div>
  </div>
  </div>
 
@@ -5077,10 +5082,13 @@ function renderReportsView() {
      const dt = delivered ? String(del.deliveredAt || rep.completionDate || j.bookingDate || '').slice(0, 10) : String(j.bookingDate || '').slice(0, 10);
      const adv = Number(j.advanceAmount || 0);
      const paid = Number(rep.deliveryPaidAmount || 0) + (Array.isArray(rep.additionalPayments) ? rep.additionalPayments.reduce((n, x) => n + Number(x.amount || 0), 0) : 0);
-     const final = Number(rep.baseAmount != null ? Number(rep.baseAmount) + Number(rep.gstAmount || 0) - Number(rep.discountAmount || 0) : (rep.finalAmount || DB.estimates?.[j.id]?.finalAgreed || DB.estimates?.[j.id]?.finalEstimate || 0)) + Number(j.carriedForwardAmount || 0);
+     const isUnrep = j.status === STATUS.DELIVERED_UNREPAIRED;
+     const handling = Number(del.handlingChargeDeducted ?? 0) > 0 ? Number(del.handlingChargeDeducted) : (isUnrep && j.handlingChargeEnabled !== false ? Number(j.handlingCharge ?? DB.settings.defaultHandlingCharge ?? 200) : 0);
+     const netUnrep = Math.max(0, handling > 0 ? handling : Math.max(0, adv - Number(del.refundAmount || 0)));
+     const final = isUnrep ? netUnrep : (Number(rep.baseAmount != null ? Number(rep.baseAmount) + Number(rep.gstAmount || 0) - Number(rep.discountAmount || 0) : (rep.finalAmount || DB.estimates?.[j.id]?.finalAgreed || DB.estimates?.[j.id]?.finalEstimate || 0)) + Number(j.carriedForwardAmount || 0));
      const due = (j.status === STATUS.DELIVERED && !j.balanceTransferredToJobId) ? getJobBalanceBreakdown(j).balance : 0;
      const eligible = mode === 'DELIVERED' ? delivered : (delivered || adv > 0);
-     const revenue = delivered ? (j.status === STATUS.DELIVERED_UNREPAIRED ? Number(del.handlingChargeDeducted || Math.max(0, adv - Number(del.refundAmount || 0))) : final) : adv;
+     const revenue = delivered ? (isUnrep ? netUnrep : final) : adv;
      return { j, cust, del, rep, dt, adv, paid, final, due, revenue, eligible };
    }).filter(x => x.eligible && (showAllDates || x.dt === selectedDate)).sort((a, b) => String(a.j.id).localeCompare(String(b.j.id)));
    const sum = (k) => dailyRows.reduce((a, x) => a + Number(x[k] || 0), 0);
@@ -5154,7 +5162,7 @@ function renderReportsView() {
    const del = DB.deliveries?.[j.id];
    const rep = DB.repairs?.[j.id];
    const adv = Number(j.advanceAmount || 0);
-   const handling = Number(del?.handlingChargeDeducted || 0);
+   const handling = Number(del?.handlingChargeDeducted ?? 0) > 0 ? Number(del.handlingChargeDeducted) : (j.status === STATUS.DELIVERED_UNREPAIRED && j.handlingChargeEnabled !== false ? Number(j.handlingCharge ?? DB.settings.defaultHandlingCharge ?? 200) : 0);
    const refund = Number(del?.refundAmount || 0);
    const isUnrep = j.status === STATUS.DELIVERED_UNREPAIRED;
    const isDel = j.status === STATUS.DELIVERED;
@@ -5707,6 +5715,8 @@ function attachViewListeners() {
  DB.settings.businessName = document.getElementById('set-name').value.trim() || 'OM CAM CARE';
  DB.settings.phone = document.getElementById('set-phone').value.trim();
  DB.settings.address = document.getElementById('set-address').value.trim();
+ const _defHcEl = document.getElementById('set-handling-charge');
+ if (_defHcEl) DB.settings.defaultHandlingCharge = Math.max(0, Number(_defHcEl.value || 0));
  DB.settings.terms = document.getElementById('set-terms').value.split('\n').map(l => l.trim()).filter(Boolean);
  DB.settings.waApiEndpoint = document.getElementById('set-wa-url').value.trim();
  DB.settings.waApiPhoneId = document.getElementById('set-wa-pid').value.trim();

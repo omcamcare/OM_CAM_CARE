@@ -3,7 +3,7 @@
 <head>
  <meta charset="UTF-8" />
  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
- <title>OM CAM CARE v1.4 – Job Booking, Billing, Day Book & Inventory</title>
+ <title>OM CAM CARE v1.5 – Job Booking, Billing, Day Book & Inventory</title>
  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -206,7 +206,7 @@
  <div class="w-14 h-14 mx-auto rounded-2xl bg-white/10 flex items-center justify-center mb-3 border border-white/20">
  <i data-lucide="camera" class="w-7 h-7 text-white"></i>
  </div>
- <h1 class="text-xl font-bold tracking-tight">OM CAM CARE <span class="inline-block ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 align-middle">v1.4</span></h1>
+ <h1 class="text-xl font-bold tracking-tight">OM CAM CARE <span class="inline-block ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 align-middle">v1.5</span></h1>
  <p class="text-xs text-blue-200 mt-1">Camera Repair Service · जॉब बुकिंग व डिलीवरी मैनेजमेंट</p>
  </div>
  <form id="login-form" class="p-7 space-y-4">
@@ -241,7 +241,7 @@
  <i data-lucide="camera" class="w-5 h-5"></i>
  </div>
  <div class="min-w-0">
- <div class="font-bold text-sm tracking-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.4</span></div>
+ <div class="font-bold text-sm tracking-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.5</span></div>
  <div class="text-[11px] text-blue-200 truncate">Job & Delivery System</div>
  </div>
  </div>
@@ -265,7 +265,7 @@
  <i data-lucide="camera" class="w-4 h-4"></i>
  </div>
  <div class="min-w-0">
- <div class="font-bold text-sm leading-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.4</span></div>
+ <div class="font-bold text-sm leading-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.5</span></div>
  <div class="text-[10px] text-blue-200 truncate" id="mobile-header-subtitle">Dashboard</div>
  </div>
  </div>
@@ -373,7 +373,7 @@
  'DELIVERED – UNREPAIRED': { label: 'Delivered – Unrepaired', hi: 'बिना रिपेयर वापसी', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' }
  };
 
- const APP_VERSION = 'v1.4';
+ const APP_VERSION = 'v1.5';
  const DEFAULT_SETTINGS = {
  businessName: 'OM CAM CARE',
  tagline: 'Camera Repair Service',
@@ -2609,7 +2609,7 @@
  return `
  <div class="fade-in max-w-4xl mx-auto space-y-5">
  <div>
- <h1 class="text-xl sm:text-2xl font-bold text-brand-900 flex items-center gap-2"><span>Settings / सेटिंग्स</span><span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">v1.4</span></h1>
+ <h1 class="text-xl sm:text-2xl font-bold text-brand-900 flex items-center gap-2"><span>Settings / सेटिंग्स</span><span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">v1.5</span></h1>
  <p class="text-xs text-slate-500 mt-0.5">Configure shop details, central Terms & Conditions, staff login, WhatsApp API & data backup.</p>
  </div>
 
@@ -2779,9 +2779,7 @@
  <i data-lucide="upload" class="w-4 h-4"></i> Import Backup (JSON)
  </button>
  ${isAdmin() ? `
- <button type="button" onclick="resetDemoData()" class="px-4 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold">
- Reset Demo Data
- </button>
+
  <button type="button" onclick="freshStartClearAllData()" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5">
  <i data-lucide="trash-2" class="w-4 h-4"></i> Fresh Start (Clear All Test Data)
  </button>
@@ -2925,12 +2923,7 @@
  setTimeout(() => URL.revokeObjectURL(url), 1000);
  }
 
- function resetDemoData() {
- DB = createSeedDB();
- saveDB();
- toast('Demo data restored.');
- navigate('dashboard');
- }
+
 
  // =========================================================================
  // 9. CUSTOMER RECEIVING PDF & SLIP MODAL (Strictly NO Condition Photos)

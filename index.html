@@ -1059,17 +1059,21 @@
  <div id="bk-cust-fields-wrap" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
  <div class="relative">
  <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Name / ग्राहक का नाम *</label>
- <input id="bk-cust-name" spellcheck="true" type="text" required autocomplete="off" placeholder="नाम लिखें (पुराना होगा तो लिस्ट दिखेगी, नया हो तो सीधा आगे बढ़ें)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+ <input id="bk-cust-name" oninput="updateBookingCustomerOutstanding()" spellcheck="true" type="text" required autocomplete="off" placeholder="नाम लिखें (पुराना होगा तो लिस्ट दिखेगी, नया हो तो सीधा आगे बढ़ें)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
  <div id="bk-cust-suggestions" class="hidden absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-56 overflow-y-auto divide-y divide-slate-100"></div>
  </div>
  <div>
  <label class="block text-xs font-semibold text-slate-600 mb-1">Mobile Number / मोबाइल नंबर *</label>
- <input id="bk-cust-mobile" type="tel" required pattern="[0-9+\-\s]{10,15}" placeholder="10-digit mobile number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+ <input id="bk-cust-mobile" oninput="updateBookingCustomerOutstanding()" type="tel" required pattern="[0-9+\-\s]{10,15}" placeholder="10-digit mobile number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
  </div>
  <div class="sm:col-span-2">
  <label class="block text-xs font-semibold text-slate-600 mb-1">Address / पता *</label>
  <input id="bk-cust-address" spellcheck="true" type="text" required placeholder="Customer address" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
  </div>
+ </div>
+ <div id="bk-customer-due" class="hidden mt-3 rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900">
+   <div class="font-bold">⚠️ इस ग्राहक का पिछला बकाया बाकी है</div>
+   <div class="mt-1">पिछला बकाया अगले जॉब के बिल में अपने आप जोड़ा जाएगा: <strong id="bk-customer-due-amount">₹0</strong></div>
  </div>
 
  </div>
@@ -1270,6 +1274,29 @@
  });
  }
 
+ function getJobExtraPayments(job) {
+   const rep = DB.repairs?.[job.id] || {};
+   return Array.isArray(rep.additionalPayments) ? rep.additionalPayments : [];
+ }
+ function getJobPaidTotal(job) {
+   const rep = DB.repairs?.[job.id] || {};
+   return Number(job.advanceAmount || 0) + Number(rep.deliveryPaidAmount || 0) + getJobExtraPayments(job).reduce((n,x)=>n+Math.max(0,Number(x.amount||0)),0);
+ }
+ function getCustomerOutstanding(customerId) {
+   return (DB.jobs || []).filter(j => j.customerId === customerId && !j.balanceTransferredToJobId)
+     .reduce((sum,j)=>sum+getJobBalanceBreakdown(j).balance,0);
+ }
+ function updateBookingCustomerOutstanding() {
+   const box=document.getElementById('bk-customer-due'), amountEl=document.getElementById('bk-customer-due-amount');
+   if(!box||!amountEl)return;
+   const mobile=cleanPhone(document.getElementById('bk-cust-mobile')?.value||'');
+   const matched=mobile ? DB.customers.find(c=>cleanPhone(c.mobile)===mobile) : null;
+   const cid=matched?.id || (!mobile ? state.bookingSelectedCustomerId : null);
+   const due=cid?getCustomerOutstanding(cid):0;
+   box.classList.toggle('hidden',!(due>0));
+   amountEl.textContent=formatINR(due);
+ }
+
  function clearSelectedBookingCustomer() {
  state.bookingSelectedCustomerId = null;
  // pill removed in v1.6.7
@@ -1278,6 +1305,7 @@
  document.getElementById('bk-cust-address').value = '';
  if (document.getElementById('bk-cust-search')) document.getElementById('bk-cust-search').value = '';
  updatePrevComplaintMatches();
+ updateBookingCustomerOutstanding();
  }
 
  function selectBookingCustomer(custId) {
@@ -1289,10 +1317,15 @@
  document.getElementById('bk-cust-address').value = c.address;
  document.getElementById('bk-cust-suggestions').classList.add('hidden');
  if (document.getElementById('bk-cust-search')) document.getElementById('bk-cust-search').value = '';
+ updateBookingCustomerOutstanding();
  // pill removed in v1.6.7
  if (document.getElementById('bk-prev-check').checked) updatePrevComplaintMatches();
  saveBookingDraft();
  }
+
+ document.getElementById('bk-cust-mobile')?.addEventListener('input', updateBookingCustomerOutstanding);
+ document.getElementById('bk-cust-name')?.addEventListener('input', updateBookingCustomerOutstanding);
+ document.getElementById('bk-cust-mobile')?.addEventListener('change', updateBookingCustomerOutstanding);
 
  function updatePrevComplaintMatches() {
  const checked = document.getElementById('bk-prev-check')?.checked;
@@ -1983,13 +2016,15 @@
    return `
    <div class="bg-white border border-emerald-300 rounded-xl p-3.5 text-xs space-y-1.5 shadow-xs">
      <div class="flex items-center justify-between text-slate-700">
-       <span>Total Cost / कुल बिल:</span>
+       <span>Total Cost + Previous Due / कुल बिल:</span>
        <strong class="text-sm text-brand-900">${formatINR(b.total)}</strong>
      </div>
      <div class="flex items-center justify-between text-emerald-700">
        <span>Advance Paid / जमा एडवांस (−):</span>
        <strong class="text-sm">− ${formatINR(b.advance)}</strong>
      </div>
+     ${b.paidNow > 0 ? `<div class="flex items-center justify-between text-emerald-700"><span>Delivery Payment:</span><strong>− ${formatINR(b.paidNow)}</strong></div>` : ''}
+     ${b.extraPaid > 0 ? `<div class="flex items-center justify-between text-emerald-700"><span>Later Payments:</span><strong>− ${formatINR(b.extraPaid)}</strong></div>` : ''}
      <div class="flex items-center justify-between border-t border-emerald-200 pt-1.5 text-sm font-bold text-brand-900">
        <span>Balance Amount / बाकी राशि:</span>
        <span class="text-emerald-800">${formatINR(b.balance)}</span>
@@ -2009,7 +2044,7 @@
      <label class="font-semibold text-slate-700">आज प्राप्त पेमेंट (₹) – Optional<input id="ready-fb-paid" type="number" min="0" value="${Number(_rep.deliveryPaidAmount||0)}" placeholder="0" oninput="refreshReadyPaymentPreview('${job.id}')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 font-bold" /></label>
      <label class="font-semibold text-slate-700">Payment Mode<select id="ready-fb-mode" onchange="refreshReadyPaymentPreview('${job.id}')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 font-bold">${['Cash','UPI','Bank Transfer','Card','Other'].map(x=>`<option value="${x}" ${(_rep.deliveryPaymentMode||'Cash')===x?'selected':''}>${x}</option>`).join('')}</select></label>
    </div>
-   <div id="ready-payment-preview" class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs">${(() => { const _t=Math.max(0,_bill.base+_bill.gstAmt-Number(_rep.discountAmount||0)); const _a=Number(job.advanceAmount||0); const _p=Math.min(Math.max(0,_t-_a),Number(_rep.deliveryPaidAmount||0)); return `<div class="flex justify-between"><span>Repair + GST − Discount</span><strong>${formatINR(_t)}</strong></div><div class="flex justify-between mt-1"><span>पहले जमा एडवांस</span><strong>− ${formatINR(_a)}</strong></div><div class="flex justify-between mt-1"><span>आज प्राप्त पेमेंट</span><strong>− ${formatINR(_p)}</strong></div><div class="flex justify-between border-t border-amber-300 pt-2 mt-2 font-bold text-sm"><span>बाकी बकाया राशि</span><strong>${formatINR(Math.max(0,_t-_a-_p))}</strong></div>`; })()}</div>
+   <div id="ready-payment-preview" class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs">${(() => { const _t=Math.max(0,_bill.base+_bill.gstAmt-Number(_rep.discountAmount||0))+Number(job.carriedForwardAmount||0); const _a=Number(job.advanceAmount||0); const _p=Math.min(Math.max(0,_t-_a),Number(_rep.deliveryPaidAmount||0)); return `<div class="flex justify-between"><span>Repair + GST − Discount</span><strong>${formatINR(_t)}</strong></div><div class="flex justify-between mt-1"><span>पहले जमा एडवांस</span><strong>− ${formatINR(_a)}</strong></div><div class="flex justify-between mt-1"><span>आज प्राप्त पेमेंट</span><strong>− ${formatINR(_p)}</strong></div><div class="flex justify-between border-t border-amber-300 pt-2 mt-2 font-bold text-sm"><span>बाकी बकाया राशि</span><strong>${formatINR(Math.max(0,_t-_a-_p))}</strong></div>`; })()}</div>
    <button type="button" onclick="saveReadyPaymentUpdate('${job.id}')" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"><i data-lucide="save" class="w-4 h-4 inline-block mr-1"></i> Save Discount / Payment Update</button>
    `; })()}
  </div>
@@ -2086,6 +2121,7 @@
  </div>
  <div class="flex flex-col sm:items-end gap-2">
  ${job.status === STATUS.DELIVERED ? `
+ <div class="w-full rounded-xl border ${getJobBalanceBreakdown(job).balance>0?'border-rose-300 bg-rose-50':'border-emerald-200 bg-emerald-50'} px-3 py-2 text-xs font-bold ${getJobBalanceBreakdown(job).balance>0?'text-rose-800':'text-emerald-800'}">Outstanding / बाकी बकाया: ${formatINR(getJobBalanceBreakdown(job).balance)}</div>
  <label class="flex items-center gap-2 text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
  <input id="closed-include-review" type="checkbox" class="w-3.5 h-3.5 accent-emerald-600 rounded" />
  <span>⭐ Add Google Review Link</span>
@@ -2096,6 +2132,9 @@
  <div class="flex flex-wrap gap-2">
  <button type="button" onclick="openFinalBillModal('${job.id}', Boolean(document.getElementById('closed-include-review')?.checked))" class="px-3.5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold inline-flex items-center gap-1.5">
  <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Final Bill PDF (GST)
+ </button>
+ <button type="button" onclick="openCollectDueModal('${job.id}')" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
+ <i data-lucide="wallet" class="w-3.5 h-3.5"></i> Collect Outstanding / बकाया जमा
  </button>
  <button type="button" onclick="sendDeliveryBillOnWhatsApp('${job.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
  <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Send Bill WA
@@ -4427,9 +4466,11 @@
  const cust = getCustomer(job.customerId);
  const rep = DB.repairs[job.id];
  const s = DB.settings;
- const totalBill = Number(rep?.finalAmount || 0);
+ const totalBill = Number(rep?.baseAmount != null ? Number(rep.baseAmount)+Number(rep.gstAmount||0)-Number(rep.discountAmount||0) : (rep?.finalAmount || 0)) + Number(job.carriedForwardAmount||0);
  const adv = Number(job.advanceAmount || 0);
- const bal = Math.max(0, totalBill - adv);
+ const deliveryPaid = Number(rep?.deliveryPaidAmount||0);
+ const laterPaid = getJobExtraPayments(job).reduce((n,x)=>n+Number(x.amount||0),0);
+ const bal = Math.max(0, totalBill - adv - deliveryPaid - laterPaid);
  const gstLine = (rep?.gstPercent > 0) ? `• Base: ${formatINR(rep.baseAmount || 0)} + GST (${rep.gstPercent}%): ${formatINR(rep.gstAmount || 0)}\n` : '';
  const includeRev = Boolean(document.getElementById('closed-include-review')?.checked);
  const revUrl = (s.googleReviewUrl || '').trim();
@@ -4448,7 +4489,7 @@
  `नमस्कार *${cust.name}*,`,
  `आपका उपकरण *${job.brand} ${job.model}* (Job ID: *${job.id}*) डिलीवर कर दिया गया है।`,
  `${gstLine}• Final Bill: *${formatINR(totalBill)}*`,
- `• Advance Paid: ${formatINR(adv)} | Balance Paid: *${formatINR(bal)}*${reviewBlock}`,
+ `• Advance: ${formatINR(adv)} | Delivery Payment: ${formatINR(deliveryPaid)} | Later Payments: ${formatINR(laterPaid)} | Outstanding: *${formatINR(bal)}*${reviewBlock}`,
  `धन्यवाद! 🙏`
  ].join('\n');
  window.location.href = waLink(cust.mobile, msg);
@@ -4464,10 +4505,13 @@
  const base = rep.baseAmount != null ? Number(rep.baseAmount) : Number(rep.finalAmount || est.finalAgreed || est.finalEstimate || 0);
  const gstPct = Number(rep.gstPercent || 0);
  const gstAmt = Math.round((base * gstPct) / 100);
- const grandTotal = base + gstAmt;
+ const previousBalance = Number(job.carriedForwardAmount || 0);
+ const repairTotal = base + gstAmt;
+ const grandTotal = repairTotal - Number(rep.discountAmount || 0) + previousBalance;
  const advance = Number(job.advanceAmount || 0);
- const balance = Math.max(0, grandTotal - advance);
- return { base, gstPct, gstAmt, grandTotal, advance, balance, workDone: rep.workDone || job.complaint || '' };
+ const alreadyPaid = Number(rep.deliveryPaidAmount || 0) + getJobExtraPayments(job).reduce((n,x)=>n+Math.max(0,Number(x.amount||0)),0);
+ const balance = Math.max(0, grandTotal - advance - alreadyPaid);
+ return { base, gstPct, gstAmt, repairTotal, previousBalance, grandTotal, advance, balance, workDone: rep.workDone || job.complaint || '' };
  }
 
  function readReadyPaymentInputs(jobId) {
@@ -4489,7 +4533,7 @@
    const d=readReadyPaymentInputs(jobId); if(!d)return;
    if(d.balance>0 && !window.confirm(`इस बिल में ${formatINR(d.balance)} बकाया है। क्या बकाया रहने देकर सेव करना चाहते हैं?`))return;
    if(!DB.repairs[jobId]) DB.repairs[jobId]={jobId,workDone:d.job.complaint||'',partsUsed:'',remarks:'',completionDate:todayISO()};
-   Object.assign(DB.repairs[jobId],{baseAmount:d.base,gstPercent:d.gstPct,gstAmount:d.gstAmt,discountAmount:d.discount,deliveryPaidAmount:d.paidNow,deliveryPaymentMode:d.mode,finalAmount:d.grandTotal});
+   Object.assign(DB.repairs[jobId],{baseAmount:d.base,gstPercent:d.gstPct,gstAmount:d.gstAmt,discountAmount:d.discount,previousBalance:d.previousBalance,deliveryPaidAmount:d.paidNow,deliveryPaymentMode:d.mode,finalAmount:Math.max(0,d.base+d.gstAmt-d.discount)});
    saveDB(); toast('Discount / Payment Update सेव हो गया'); renderApp();
  }
 
@@ -4580,14 +4624,16 @@
  const gstAmt = Math.round((base * gstPct) / 100);
  const grossTotal = base + gstAmt;
  const discount = Math.min(grossTotal, Math.max(0, Number(document.getElementById('fb-discount')?.value || 0)));
- const grandTotal = Math.max(0, grossTotal - discount);
+ const previousBalance = Number(job.carriedForwardAmount || 0);
+ const grandTotal = Math.max(0, grossTotal - discount) + previousBalance;
  const advance = Number(job.advanceAmount || 0);
- const paidNow = Math.min(Math.max(0, grandTotal - advance), Math.max(0, Number(document.getElementById('fb-paid-now')?.value || 0)));
- const balance = Math.max(0, grandTotal - advance - paidNow);
+ const earlierPayments = getJobExtraPayments(job).reduce((n,x)=>n+Math.max(0,Number(x.amount||0)),0);
+ const paidNow = Math.min(Math.max(0, grandTotal - advance - earlierPayments), Math.max(0, Number(document.getElementById('fb-paid-now')?.value || 0)));
+ const balance = Math.max(0, grandTotal - advance - earlierPayments - paidNow);
  const paidMode = document.getElementById('fb-paid-mode')?.value || 'Cash';
  const includeRev = Boolean(document.getElementById('fb-include-review')?.checked);
  const revUrl = (DB.settings.googleReviewUrl || '').trim();
- return { job, cust: getCustomer(job.customerId), base, gstPct, gstAmt, grossTotal, discount, grandTotal, advance, paidNow, paidMode, balance, includeRev, revUrl };
+ return { job, cust: getCustomer(job.customerId), base, gstPct, gstAmt, grossTotal, discount, previousBalance, grandTotal, advance, earlierPayments, paidNow, paidMode, balance, includeRev, revUrl };
  }
 
  function refreshFinalBillPreview() {
@@ -4611,8 +4657,10 @@
  <div class="flex justify-between"><span>Repair Amount</span><span>${formatINR(d.base)}</span></div>
  ${d.gstPct > 0 ? `<div class="flex justify-between text-indigo-700"><span>GST (${d.gstPct}%)</span><span>+ ${formatINR(d.gstAmt)}</span></div>` : ''}
  ${d.discount > 0 ? `<div class="flex justify-between text-rose-700"><span>Discount</span><span>- ${formatINR(d.discount)}</span></div>` : ''}
+ ${d.previousBalance > 0 ? `<div class="flex justify-between text-rose-700"><span>Previous Outstanding Added</span><span>+ ${formatINR(d.previousBalance)}</span></div>` : ''}
  <div class="flex justify-between font-bold text-sm text-brand-900 border-t border-slate-200 pt-1"><span>Grand Total</span><span>${formatINR(d.grandTotal)}</span></div>
  <div class="flex justify-between text-emerald-700"><span>Advance Paid (${esc(d.job.advanceMode || 'Cash')})</span><span>- ${formatINR(d.advance)}</span></div>
+ ${d.earlierPayments > 0 ? `<div class="flex justify-between text-emerald-700"><span>Earlier Payments</span><span>- ${formatINR(d.earlierPayments)}</span></div>` : ''}
  <div class="flex justify-between text-emerald-700"><span>आज प्राप्त पेमेंट (${esc(d.paidMode)})</span><span>- ${formatINR(d.paidNow)}</span></div>
  <div class="flex justify-between font-bold text-slate-900"><span>बाकी / Outstanding</span><span>${formatINR(d.balance)}</span></div>
  </div>
@@ -4634,9 +4682,10 @@
  DB.repairs[d.job.id].gstPercent = d.gstPct;
  DB.repairs[d.job.id].gstAmount = d.gstAmt;
  DB.repairs[d.job.id].discountAmount = d.discount || 0;
+ DB.repairs[d.job.id].previousBalance = d.previousBalance || 0;
  DB.repairs[d.job.id].deliveryPaidAmount = d.paidNow || 0;
  DB.repairs[d.job.id].deliveryPaymentMode = d.paidMode || 'Cash';
- DB.repairs[d.job.id].finalAmount = d.grandTotal;
+ DB.repairs[d.job.id].finalAmount = Math.max(0, d.base + d.gstAmt - d.discount);
  saveDB();
  toast('Final Bill / GST saved!');
  renderApp();
@@ -4705,7 +4754,7 @@
 
  y += 42;
  doc.setFillColor(248, 250, 252);
- doc.roundedRect(40, y, pw - 80, d.gstPct > 0 ? 120 : 98, 6, 6, 'F');
+ doc.roundedRect(40, y, pw - 80, d.gstPct > 0 ? 200 : 180, 6, 6, 'F');
  let by = y + 22;
  doc.setFontSize(10.5);
  doc.setTextColor(51, 65, 85);
@@ -4722,6 +4771,7 @@
  doc.text('Discount:', 56, by);
  doc.text(`- Rs. ${d.discount.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' });
  }
+ if (d.previousBalance > 0) { by += 18; doc.setTextColor(190, 24, 93); doc.text('Previous Outstanding Added:', 56, by); doc.text(`Rs. ${d.previousBalance.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' }); }
  by += 24;
  doc.setFont('helvetica', 'bold');
  doc.setFontSize(12);
@@ -4739,13 +4789,14 @@
  doc.setTextColor(5, 150, 105);
  doc.text(`Payment Received Now (${d.paidMode}):`, 56, by);
  doc.text(`- Rs. ${d.paidNow.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' });
+ if (d.earlierPayments > 0) { by += 18; doc.setTextColor(5, 150, 105); doc.text('Earlier Payments:', 56, by); doc.text(`- Rs. ${d.earlierPayments.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' }); }
  by += 18;
  doc.setFont('helvetica', 'bold');
  doc.setTextColor(15, 41, 66);
  doc.text('Balance Amount:', 56, by);
  doc.text(`Rs. ${d.balance.toLocaleString('en-IN')}`, pw - 56, by, { align: 'right' });
 
- y += d.gstPct > 0 ? 150 : 128;
+ y += d.gstPct > 0 ? 230 : 210;
  if (d.includeRev && d.revUrl) {
  const boxH = 84;
  doc.setFillColor(254, 243, 199);
@@ -4835,7 +4886,8 @@
  `आपका *${d.job.brand} ${d.job.model}* (Job ID: *${d.job.id}*)`,
  `${gstLine}• Final Bill: *${formatINR(d.grandTotal)}*`,
  ...(d.discount > 0 ? [`• Discount: ${formatINR(d.discount)}`] : []),
- `• Advance: ${formatINR(d.advance)} | Paid Now (${d.paidMode}): ${formatINR(d.paidNow)} | Balance Due: *${formatINR(d.balance)}*${revBlock}`,
+ ...(d.previousBalance > 0 ? [`• Previous Outstanding Added: ${formatINR(d.previousBalance)}`] : []),
+ `• Advance: ${formatINR(d.advance)} | Earlier Payments: ${formatINR(d.earlierPayments)} | Paid Now (${d.paidMode}): ${formatINR(d.paidNow)} | Balance Due: *${formatINR(d.balance)}*${revBlock}`,
  `धन्यवाद! 🙏`
  ].join('\n');
  window.location.href = waLink(d.cust.mobile, msg);
@@ -4878,17 +4930,18 @@
      const del=DB.deliveries?.[j.id]||{}, rep=DB.repairs?.[j.id]||{}, cust=getCustomer(j.customerId);
      const delivered=j.status===STATUS.DELIVERED || j.status===STATUS.DELIVERED_UNREPAIRED;
      const dt=delivered ? String(del.deliveredAt||rep.completionDate||j.bookingDate||'').slice(0,10) : String(j.bookingDate||'').slice(0,10);
-     const adv=Number(j.advanceAmount||0), paid=Number(rep.deliveryPaidAmount||0);
-     const final=Number(rep.finalAmount||DB.estimates?.[j.id]?.finalAgreed||DB.estimates?.[j.id]?.finalEstimate||0);
+     const adv=Number(j.advanceAmount||0), paid=Number(rep.deliveryPaidAmount||0)+(Array.isArray(rep.additionalPayments)?rep.additionalPayments.reduce((n,x)=>n+Number(x.amount||0),0):0);
+     const final=Number(rep.baseAmount!=null ? Number(rep.baseAmount)+Number(rep.gstAmount||0)-Number(rep.discountAmount||0) : (rep.finalAmount||DB.estimates?.[j.id]?.finalAgreed||DB.estimates?.[j.id]?.finalEstimate||0))+Number(j.carriedForwardAmount||0);
+     const due=getJobBalanceBreakdown(j).balance;
      const eligible=mode==='DELIVERED' ? delivered : (delivered || adv>0);
      const revenue=delivered ? (j.status===STATUS.DELIVERED_UNREPAIRED ? Number(del.handlingChargeDeducted||Math.max(0,adv-Number(del.refundAmount||0))) : final) : adv;
-     return {j,cust,del,rep,dt,adv,paid,final,revenue,eligible};
+     return {j,cust,del,rep,dt,adv,paid,final,due,revenue,eligible};
    }).filter(x=>x.eligible && x.dt===selectedDate).sort((a,b)=>String(a.j.id).localeCompare(String(b.j.id)));
    const sum=(k)=>dailyRows.reduce((a,x)=>a+Number(x[k]||0),0);
    return `<div class="fade-in space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl sm:text-2xl font-bold text-brand-900">Daily Report / डेली रिपोर्ट</h1><p class="text-xs text-slate-500">सिर्फ चुनी हुई तारीख के जॉब और पेमेंट का पूरा विवरण</p></div><div class="flex gap-1.5"><button onclick="state.reportMode='DELIVERED';renderApp()" class="px-3 py-2 rounded-lg text-xs font-bold border ${mode==='DELIVERED'?'bg-brand-900 text-white':'bg-white'}">Delivered Only</button><button onclick="state.reportMode='ADV_DEL';renderApp()" class="px-3 py-2 rounded-lg text-xs font-bold border ${mode==='ADV_DEL'?'bg-brand-900 text-white':'bg-white'}">Advance + Delivered</button></div></div>
    <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-3"><label class="text-xs font-bold text-slate-700">रिपोर्ट की तारीख <input type="date" value="${selectedDate}" onchange="state.reportDate=this.value;renderApp()" class="block mt-1 border border-slate-300 rounded-lg px-3 py-2" /></label><div class="text-xs text-slate-500">इस तारीख के अलावा किसी दूसरे दिन का रिकॉर्ड शामिल नहीं होगा।</div></div>
    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2"><div class="bg-brand-900 text-white rounded-xl p-3"><div class="text-[11px]">Jobs</div><div class="text-xl font-bold">${dailyRows.length}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">आज की Revenue</div><div class="text-lg font-bold text-emerald-700">${formatINR(sum('revenue'))}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">Advance</div><div class="text-lg font-bold">${formatINR(sum('adv'))}</div></div><div class="bg-white border rounded-xl p-3"><div class="text-[11px] text-slate-500">आज प्राप्त पेमेंट</div><div class="text-lg font-bold">${formatINR(sum('paid'))}</div></div></div>
-   <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-3"><h2 class="font-bold text-sm text-brand-900">${formatDate(selectedDate)} — Full Job Details</h2><div class="overflow-x-auto"><table class="w-full text-xs text-left min-w-[1050px]"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-2">Job ID</th><th class="p-2">Customer Name</th><th class="p-2">Contact Number</th><th class="p-2">Equipment</th><th class="p-2">Booking Date</th><th class="p-2">Delivery Date</th><th class="p-2 text-right">Final Bill</th><th class="p-2 text-right">Advance</th><th class="p-2 text-right">Paid Now</th><th class="p-2 text-right">Outstanding</th><th class="p-2 text-right">Daily Revenue</th></tr></thead><tbody>${dailyRows.length?dailyRows.map(x=>`<tr class="border-b border-slate-100"><td class="p-2 font-bold">${esc(x.j.id)}</td><td class="p-2">${esc(x.cust.name||'')}</td><td class="p-2">${esc(x.cust.mobile||'')}</td><td class="p-2">${esc((x.j.brand||'')+' '+(x.j.model||''))}</td><td class="p-2">${formatDate(x.j.bookingDate)}</td><td class="p-2">${x.del.deliveredAt?formatDate(String(x.del.deliveredAt).slice(0,10)):'—'}</td><td class="p-2 text-right">${formatINR(x.final)}</td><td class="p-2 text-right">${formatINR(x.adv)}</td><td class="p-2 text-right">${formatINR(x.paid)}</td><td class="p-2 text-right font-bold text-rose-700">${formatINR(Math.max(0,x.final-x.adv-x.paid))}</td><td class="p-2 text-right font-bold text-emerald-700">${formatINR(x.revenue)}</td></tr>`).join(''):`<tr><td colspan="11" class="p-6 text-center text-slate-500">इस तारीख के लिए कोई जॉब रिकॉर्ड नहीं मिला।</td></tr>`}</tbody></table></div><p class="text-[10px] text-slate-500">Daily Report में केवल ${formatDate(selectedDate)} के रिकॉर्ड दिखाए गए हैं। Monthly, yearly और दूसरे दिनों का डेटा इस स्क्रीन में शामिल नहीं है।</p></div></div>`;
+   <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-3"><h2 class="font-bold text-sm text-brand-900">${formatDate(selectedDate)} — Full Job Details</h2><div class="overflow-x-auto"><table class="w-full text-xs text-left min-w-[1050px]"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-2">Job ID</th><th class="p-2">Customer Name</th><th class="p-2">Contact Number</th><th class="p-2">Equipment</th><th class="p-2">Booking Date</th><th class="p-2">Delivery Date</th><th class="p-2 text-right">Final Bill</th><th class="p-2 text-right">Advance</th><th class="p-2 text-right">Paid Now</th><th class="p-2 text-right">Outstanding</th><th class="p-2 text-right">Daily Revenue</th></tr></thead><tbody>${dailyRows.length?dailyRows.map(x=>`<tr class="border-b border-slate-100"><td class="p-2 font-bold">${esc(x.j.id)}</td><td class="p-2">${esc(x.cust.name||'')}</td><td class="p-2">${esc(x.cust.mobile||'')}</td><td class="p-2">${esc((x.j.brand||'')+' '+(x.j.model||''))}</td><td class="p-2">${formatDate(x.j.bookingDate)}</td><td class="p-2">${x.del.deliveredAt?formatDate(String(x.del.deliveredAt).slice(0,10)):'—'}</td><td class="p-2 text-right">${formatINR(x.final)}</td><td class="p-2 text-right">${formatINR(x.adv)}</td><td class="p-2 text-right">${formatINR(x.paid)}</td><td class="p-2 text-right font-bold text-rose-700">${formatINR(x.due)}</td><td class="p-2 text-right font-bold text-emerald-700">${formatINR(x.revenue)}</td></tr>`).join(''):`<tr><td colspan="11" class="p-6 text-center text-slate-500">इस तारीख के लिए कोई जॉब रिकॉर्ड नहीं मिला।</td></tr>`}</tbody></table></div><p class="text-[10px] text-slate-500">Daily Report में केवल ${formatDate(selectedDate)} के रिकॉर्ड दिखाए गए हैं। Monthly, yearly और दूसरे दिनों का डेटा इस स्क्रीन में शामिल नहीं है।</p></div></div>`;
  }
  const now = new Date();
  const months = [];
@@ -5202,9 +5255,12 @@
  }
 
  const jobId = document.getElementById('bk-job-id').value;
+ const previousDue = getCustomerOutstanding(custId);
  const newJob = {
  id: jobId,
  customerId: custId,
+ carriedForwardAmount: previousDue,
+ balanceTransferredFrom: previousDue > 0 ? (DB.jobs || []).filter(j => j.customerId === custId && !j.balanceTransferredToJobId && getJobBalanceBreakdown(j).balance > 0).map(j => j.id) : [],
  bookingDate: document.getElementById('bk-date').value,
  expectedDeliveryDate: document.getElementById('bk-due').value,
  brand: document.getElementById('bk-brand').value.trim(),
@@ -5227,6 +5283,7 @@
  };
 
  DB.jobs.unshift(newJob);
+ (newJob.balanceTransferredFrom || []).forEach(oldId => { const oldJob=DB.jobs.find(j=>j.id===oldId); if(oldJob) oldJob.balanceTransferredToJobId=jobId; });
  syncJobSeq(jobId);
  if (state.bookingDraftPhotos.length > 0) {
  DB.photos[jobId] = state.bookingDraftPhotos.map(p => ({ ...p, jobId, driveHint: `${DB.settings.driveFolderHint}/${jobId}` }));
@@ -5361,19 +5418,38 @@
  const sel = document.getElementById('login-user-select');
  const userInp = document.getElementById('login-user');
  if (!sel) return;
- const adminUser = (DB.settings && DB.settings.staffUser) || 'admin';
- const staff = (DB.settings && Array.isArray(DB.settings.staffList)) ? DB.settings.staffList : [];
+
+ // Login list shows identity + designation, not the same name twice.
+ // Admin is shown as Admin (login short ID); staff as Name — Designation.
+ const adminUser = String((DB.settings && DB.settings.staffUser) || 'admin').trim() || 'admin';
+ const rawStaff = (DB.settings && Array.isArray(DB.settings.staffList)) ? DB.settings.staffList : [];
+ const seen = new Set([adminUser.toLowerCase(), 'demo']);
+ const staff = [];
+ rawStaff.forEach(x => {
+   if (!x || !x.user) return;
+   const user = String(x.user).trim();
+   const key = user.toLowerCase();
+   if (!user || seen.has(key)) return;
+   seen.add(key);
+   staff.push({ ...x, user });
+ });
+ if (DB.settings && Array.isArray(DB.settings.staffList)) {
+   DB.settings.staffList = staff;
+ }
+
  let lastLogin = adminUser;
  try { lastLogin = localStorage.getItem('om_cam_care_last_user') || adminUser; } catch (e) {}
  const opts = [
- `<option value="${esc(adminUser)}">Owner / Admin (${esc(adminUser)}) — Admin</option>`,
- ...staff.filter(x => x && x.user && x.user.toLowerCase() !== 'demo').map(x =>
- `<option value="${esc(x.user)}">${esc(x.name || x.user)} (${esc(x.user)}) — ${esc(x.role || 'Staff')}</option>`
- )
+   `<option value="${esc(adminUser)}">Admin (${esc(adminUser)})</option>`,
+   ...staff.map(x => {
+     const displayName = String(x.name || '').trim() || x.user;
+     const designation = String(x.role || '').trim() || 'Staff';
+     return `<option value="${esc(x.user)}">${esc(displayName)} — ${esc(designation)}</option>`;
+   })
  ];
  sel.innerHTML = opts.join('');
- const hasMatch = [...sel.options].some(o => o.value === lastLogin);
- sel.value = hasMatch ? lastLogin : adminUser;
+ const matchedOption = [...sel.options].find(o => o.value.toLowerCase() === String(lastLogin).toLowerCase());
+ sel.value = matchedOption ? matchedOption.value : adminUser;
  if (userInp) userInp.value = sel.value;
  }
  function syncDemoPassUI(chosenUser) {
@@ -6386,6 +6462,31 @@ function jsonResponse(obj) {
  });
 
 
+ function openCollectDueModal(jobId) {
+   const job=DB.jobs.find(j=>j.id===jobId); if(!job)return;
+   const due=getJobBalanceBreakdown(job).balance;
+   let m=document.getElementById('modal-collect-due');
+   if(!m){m=document.createElement('div');m.id='modal-collect-due';m.className='fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-3 overflow-y-auto';document.body.appendChild(m);}
+   m.innerHTML=`<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3">
+   <div class="flex justify-between items-center"><h3 class="font-bold text-brand-900">Collect Outstanding / बकाया पेमेंट लें</h3><button onclick="document.getElementById('modal-collect-due').classList.add('hidden')">✕</button></div>
+   <div class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm">Job: <strong>${esc(job.id)}</strong><br/>Customer: <strong>${esc(getCustomer(job.customerId).name)}</strong><br/>Remaining Due: <strong class="text-rose-700">${formatINR(due)}</strong></div>
+   <label class="block text-xs font-bold">आज कितनी पेमेंट मिली? (₹)<input id="collect-due-amount" type="number" min="1" max="${due}" value="${due}" class="mt-1 w-full border rounded-lg p-2" /></label>
+   <label class="block text-xs font-bold">Payment Mode<select id="collect-due-mode" class="mt-1 w-full border rounded-lg p-2"><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Card</option><option>Other</option></select></label>
+   <label class="block text-xs font-bold">Note (Optional)<input id="collect-due-note" class="mt-1 w-full border rounded-lg p-2" placeholder="Transaction ID / note" /></label>
+   <div class="flex gap-2"><button onclick="saveCollectDuePayment('${job.id}')" class="flex-1 rounded-lg bg-emerald-600 text-white font-bold py-2">Save Payment</button><button onclick="document.getElementById('modal-collect-due').classList.add('hidden')" class="rounded-lg border px-4 py-2">Cancel</button></div></div>`;
+   m.classList.remove('hidden');
+ }
+ function saveCollectDuePayment(jobId) {
+   const job=DB.jobs.find(j=>j.id===jobId); if(!job)return;
+   const amount=Math.max(0,Number(document.getElementById('collect-due-amount')?.value||0));
+   const due=getJobBalanceBreakdown(job).balance;
+   if(!amount||amount>due){toast(`पेमेंट 1 से ${formatINR(due)} के बीच डालें।`,'error');return;}
+   if(!DB.repairs[jobId])DB.repairs[jobId]={jobId,finalAmount:0};
+   if(!Array.isArray(DB.repairs[jobId].additionalPayments))DB.repairs[jobId].additionalPayments=[];
+   DB.repairs[jobId].additionalPayments.push({id:'PAY-'+Date.now(),amount,mode:document.getElementById('collect-due-mode')?.value||'Cash',note:(document.getElementById('collect-due-note')?.value||'').trim(),date:todayISO(),createdAt:new Date().toISOString()});
+   saveDB();document.getElementById('modal-collect-due')?.classList.add('hidden');toast(`बकाया पेमेंट ${formatINR(amount)} सेव हो गई।`);renderApp();
+ }
+
  function getJobReadyDateISO(job) {
    if (!job) return '';
    const rep = DB.repairs && DB.repairs[job.id];
@@ -6396,18 +6497,21 @@ function jsonResponse(obj) {
    return '';
  }
  function getJobBalanceBreakdown(job) {
-   if (!job) return { total: 0, advance: 0, balance: 0 };
+   if (!job) return { total: 0, advance: 0, paidNow: 0, extraPaid: 0, balance: 0 };
    const rep = (DB.repairs && DB.repairs[job.id]) || {};
    const est = (DB.estimates && DB.estimates[job.id]) || {};
-   const total = Number(
-     rep.finalAmount != null && rep.finalAmount !== '' ? rep.finalAmount
+   const repairTotal = Number(
+     rep.baseAmount != null && rep.baseAmount !== '' ? (Number(rep.baseAmount) + Number(rep.gstAmount || 0) - Number(rep.discountAmount || 0))
+     : (rep.finalAmount != null && rep.finalAmount !== '' ? rep.finalAmount
      : (est.finalAgreed != null && est.finalAgreed !== '' ? est.finalAgreed
-     : (est.finalEstimate != null && est.finalEstimate !== '' ? est.finalEstimate : 0))
+     : (est.finalEstimate != null && est.finalEstimate !== '' ? est.finalEstimate : 0)))
    );
+   const total = repairTotal + Number(job.carriedForwardAmount || 0);
    const advance = Number(job.advanceAmount || 0);
    const paidNow = Number(rep.deliveryPaidAmount || 0);
-   const balance = Math.max(0, total - advance - paidNow);
-   return { total, advance, paidNow, balance };
+   const extraPaid = getJobExtraPayments(job).reduce((n,x)=>n+Math.max(0,Number(x.amount||0)),0);
+   const balance = job.balanceTransferredToJobId ? 0 : Math.max(0, total - advance - paidNow - extraPaid);
+   return { total, advance, paidNow, extraPaid, balance };
  }
 
  // =========================================================================

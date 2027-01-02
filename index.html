@@ -213,7 +213,7 @@
  <div>
  <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">यूज़र चुनें</label>
  <select id="login-user-select" required class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm font-semibold text-slate-800 bg-white">
- <option value="admin">Owner / Admin (admin)</option>
+ <option value="admin">Owner / Admin — Admin</option>
  </select>
  <input id="login-user" type="hidden" value="admin" />
  </div>
@@ -4958,7 +4958,7 @@
      const dt=delivered ? String(del.deliveredAt||rep.completionDate||j.bookingDate||'').slice(0,10) : String(j.bookingDate||'').slice(0,10);
      const adv=Number(j.advanceAmount||0), paid=Number(rep.deliveryPaidAmount||0)+(Array.isArray(rep.additionalPayments)?rep.additionalPayments.reduce((n,x)=>n+Number(x.amount||0),0):0);
      const final=Number(rep.baseAmount!=null ? Number(rep.baseAmount)+Number(rep.gstAmount||0)-Number(rep.discountAmount||0) : (rep.finalAmount||DB.estimates?.[j.id]?.finalAgreed||DB.estimates?.[j.id]?.finalEstimate||0))+Number(j.carriedForwardAmount||0);
-     const due=getJobBalanceBreakdown(j).balance;
+     const due = (j.status === STATUS.DELIVERED && !j.balanceTransferredToJobId) ? getJobBalanceBreakdown(j).balance : 0;
      const eligible=mode==='DELIVERED' ? delivered : (delivered || adv>0);
      const revenue=delivered ? (j.status===STATUS.DELIVERED_UNREPAIRED ? Number(del.handlingChargeDeducted||Math.max(0,adv-Number(del.refundAmount||0))) : final) : adv;
      return {j,cust,del,rep,dt,adv,paid,final,due,revenue,eligible};
@@ -5449,9 +5449,9 @@
  let lastLogin = adminUser;
  try { lastLogin = localStorage.getItem('om_cam_care_last_user') || adminUser; } catch (e) {}
  const opts = [
- `<option value="${esc(adminUser)}">Owner / Admin (${esc(adminUser)}) — Admin</option>`,
+ `<option value="${esc(adminUser)}">Owner / Admin — Admin</option>`,
  ...staff.filter(x => x && x.user && x.user.toLowerCase() !== 'demo').map(x =>
- `<option value="${esc(x.user)}">${esc(x.name || x.user)} (${esc(x.user)}) — ${esc(x.role || 'Staff')}</option>`
+ `<option value="${esc(x.user)}">${esc((x.name || x.user).trim())} — ${esc(x.role || 'Staff')}</option>`
  )
  ];
  sel.innerHTML = opts.join('');

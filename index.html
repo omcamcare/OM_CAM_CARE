@@ -3,7 +3,7 @@
 <head>
  <meta charset="UTF-8" />
  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
- <title>OM CAM CARE v1.6 – Job Booking, Billing, Day Book & Inventory</title>
+ <title>OM CAM CARE v1.7 – Job Booking, Billing, Day Book & Inventory</title>
  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -206,7 +206,7 @@
  <div class="w-14 h-14 mx-auto rounded-2xl bg-white/10 flex items-center justify-center mb-3 border border-white/20">
  <i data-lucide="camera" class="w-7 h-7 text-white"></i>
  </div>
- <h1 class="text-xl font-bold tracking-tight">OM CAM CARE <span class="inline-block ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 align-middle">v1.6</span></h1>
+ <h1 class="text-xl font-bold tracking-tight">OM CAM CARE <span class="inline-block ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 align-middle">v1.7</span></h1>
  <p class="text-xs text-blue-200 mt-1">Camera Repair Service · जॉब बुकिंग व डिलीवरी मैनेजमेंट</p>
  </div>
  <form id="login-form" class="p-7 space-y-4">
@@ -246,7 +246,7 @@
  <i data-lucide="camera" class="w-5 h-5"></i>
  </div>
  <div class="min-w-0">
- <div class="font-bold text-sm tracking-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.6</span></div>
+ <div class="font-bold text-sm tracking-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.7</span></div>
  <div class="text-[11px] text-blue-200 truncate">Job & Delivery System</div>
  </div>
  </div>
@@ -270,7 +270,7 @@
  <i data-lucide="camera" class="w-4 h-4"></i>
  </div>
  <div class="min-w-0">
- <div class="font-bold text-sm leading-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.6</span></div>
+ <div class="font-bold text-sm leading-tight truncate flex items-center gap-1.5"><span>OM CAM CARE</span><span class="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-400/20 text-emerald-100 border border-emerald-300/40 shrink-0">v1.7</span></div>
  <div class="text-[10px] text-blue-200 truncate" id="mobile-header-subtitle">Dashboard</div>
  </div>
  </div>
@@ -378,7 +378,7 @@
  'DELIVERED – UNREPAIRED': { label: 'Delivered – Unrepaired', hi: 'बिना रिपेयर वापसी', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' }
  };
 
- const APP_VERSION = 'v1.6';
+ const APP_VERSION = 'v1.7';
  const DEFAULT_SETTINGS = {
  businessName: 'OM CAM CARE',
  tagline: 'Camera Repair Service',
@@ -2614,7 +2614,7 @@
  return `
  <div class="fade-in max-w-4xl mx-auto space-y-5">
  <div>
- <h1 class="text-xl sm:text-2xl font-bold text-brand-900 flex items-center gap-2"><span>Settings / सेटिंग्स</span><span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">v1.6</span></h1>
+ <h1 class="text-xl sm:text-2xl font-bold text-brand-900 flex items-center gap-2"><span>Settings / सेटिंग्स</span><span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">v1.7</span></h1>
  <p class="text-xs text-slate-500 mt-0.5">Configure shop details, central Terms & Conditions, staff login, WhatsApp API & data backup.</p>
  </div>
 
@@ -6223,74 +6223,121 @@ function jsonResponse(obj) {
    m.className = 'fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-4 overflow-y-auto';
    document.body.appendChild(m);
  }
- const shopPhone = (DB.settings && DB.settings.phone) || '+91 91940 11213';
  m.innerHTML = `
  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden fade-in">
    <div class="bg-brand-900 text-white px-5 py-3.5 flex items-center justify-between">
-     <div class="font-bold text-sm flex items-center gap-2"><i data-lucide="key-round" class="w-4 h-4"></i> Reset Admin PIN / पासवर्ड रीसेट</div>
+     <div class="font-bold text-sm flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4"></i> Reset Admin PIN (Gmail OTP)</div>
      <button type="button" onclick="document.getElementById('modal-forgot-pin').classList.add('hidden')" class="p-1 rounded hover:bg-white/10">✕</button>
    </div>
-   <form onsubmit="handleForgotPinReset(event)" class="p-5 space-y-3 text-xs">
-     <p class="text-slate-600 leading-relaxed">सुरक्षा के लिए अपना रजिस्टर्ड <strong>शॉप मोबाइल नंबर</strong> डालें (जैसे: <code>${esc(shopPhone)}</code>) और नया Admin PIN सेट करें।</p>
-     <div>
-       <label class="block font-semibold text-slate-700 mb-1">Registered Shop Mobile Number *</label>
-       <input id="fp-phone" type="tel" required placeholder="10-digit shop mobile number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+   <div class="p-5 space-y-3 text-xs">
+     <p class="text-slate-600 leading-relaxed">सुरक्षा के लिए अब Admin PIN रीसेट करने पर <strong>आपके रजिस्टर्ड Gmail</strong> पर 6-अंकों का <strong>असली OTP</strong> भेजा जाएगा। कोई भी स्टाफ इसे रीसेट नहीं कर पाएगा।</p>
+     <button type="button" id="fp-send-btn" onclick="sendAdminResetOtpEmail()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 shadow-sm">
+       <i data-lucide="mail" class="w-4 h-4"></i> Send OTP to Gmail
+     </button>
+     <p id="fp-status" class="text-[11px] text-emerald-700 font-semibold hidden"></p>
+     <form onsubmit="verifyAdminResetOtpEmail(event)" id="fp-verify-form" class="hidden space-y-3 pt-2 border-t border-slate-200">
+       <div>
+         <label class="block font-semibold text-slate-700 mb-1">6-Digit OTP (Gmail से देखकर डालें) *</label>
+         <input id="fp-otp-code" type="text" inputmode="numeric" maxlength="6" required placeholder="••••••" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-center text-lg font-mono tracking-[0.25em] font-bold" />
+       </div>
+       <div>
+         <label class="block font-semibold text-slate-700 mb-1">New Admin PIN / नया पासवर्ड *</label>
+         <input id="fp-new-pin" type="text" required minlength="4" placeholder="कम से कम 4 अंक (जैसे: 2468)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono font-bold" />
+       </div>
+       <p id="fp-error" class="text-rose-600 font-semibold hidden"></p>
+       <div class="flex justify-end gap-2 pt-1">
+         <button type="button" onclick="document.getElementById('modal-forgot-pin').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold">Cancel</button>
+         <button type="submit" id="fp-verify-btn" class="px-4 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white font-bold">Verify OTP &amp; Reset PIN</button>
+       </div>
+     </form>
+     <div id="fp-cancel-only" class="flex justify-end pt-1">
+       <button type="button" onclick="document.getElementById('modal-forgot-pin').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold">Close</button>
      </div>
-     <div>
-       <label class="block font-semibold text-slate-700 mb-1">New Admin PIN / नया पासवर्ड *</label>
-       <input id="fp-new-pin" type="text" required minlength="4" placeholder="जैसे: 1234 या नया PIN" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono font-bold" />
-     </div>
-     <p id="fp-error" class="text-rose-600 font-semibold hidden"></p>
-     <div class="flex justify-end gap-2 pt-1">
-       <button type="button" onclick="document.getElementById('modal-forgot-pin').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold">Cancel</button>
-       <button type="submit" class="px-4 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white font-bold">Reset PIN</button>
-     </div>
-   </form>
+   </div>
  </div>`;
  m.classList.remove('hidden');
  if (window.lucide) lucide.createIcons();
- setTimeout(() => document.getElementById('fp-phone')?.focus(), 50);
  }
 
- function handleForgotPinReset(e) {
- e.preventDefault();
- const enteredDigits = cleanPhone(document.getElementById('fp-phone')?.value || '');
- const shopDigits = cleanPhone(DB.settings?.phone || '9194011213');
- const waDigits = cleanPhone(DB.settings?.whatsapp || '919194011213');
- const last10Entered = enteredDigits.slice(-10);
- const last10Shop = shopDigits.slice(-10);
- const last10Wa = waDigits.slice(-10);
+ async function sendAdminResetOtpEmail() {
+ const url = (DB.settings && DB.settings.sheetsSyncUrl ? DB.settings.sheetsSyncUrl : '').trim();
+ const btn = document.getElementById('fp-send-btn');
+ const status = document.getElementById('fp-status');
  const errEl = document.getElementById('fp-error');
- if (!last10Entered || (last10Entered !== last10Shop && last10Entered !== last10Wa && last10Entered !== '9194011213')) {
-   if (errEl) {
-     errEl.textContent = 'मोबाइल नंबर मैच नहीं हुआ! कृपया रजिस्टर्ड शॉप नंबर डालें।';
-     errEl.classList.remove('hidden');
-   }
+ if (!url) {
+   toast('Google Sheets Sync URL सेट नहीं है!', 'error');
    return;
  }
+ if (btn) { btn.disabled = true; btn.textContent = 'Sending OTP...'; }
+ if (errEl) errEl.classList.add('hidden');
+ try {
+   const sep = url.includes('?') ? '&' : '?';
+   const res = await fetch(url + sep + 'action=send_otp', { method: 'GET' });
+   const data = await res.json();
+   if (data && data.ok) {
+     if (status) {
+       status.textContent = '✅ 6-अंकों का OTP आपके Gmail पर भेज दिया गया है (10 मिनट के लिए मान्य)।';
+       status.classList.remove('hidden');
+     }
+     document.getElementById('fp-verify-form')?.classList.remove('hidden');
+     document.getElementById('fp-cancel-only')?.classList.add('hidden');
+     if (btn) { btn.disabled = false; btn.textContent = 'Resend OTP to Gmail'; }
+     setTimeout(() => document.getElementById('fp-otp-code')?.focus(), 50);
+   } else {
+     if (btn) { btn.disabled = false; btn.textContent = 'Send OTP to Gmail'; }
+     toast((data && data.error) || 'OTP भेजने में दिक्कत आई। Apps Script को New version पर Deploy करें।', 'error');
+   }
+ } catch (err) {
+   if (btn) { btn.disabled = false; btn.textContent = 'Send OTP to Gmail'; }
+   toast('इंटरनेट या Apps Script URL में दिक्कत है।', 'error');
+ }
+ }
+
+ async function verifyAdminResetOtpEmail(e) {
+ e.preventDefault();
+ const otp = (document.getElementById('fp-otp-code')?.value || '').trim();
  const newPin = (document.getElementById('fp-new-pin')?.value || '').trim();
- if (!newPin || newPin.length < 4) {
-   if (errEl) {
-     errEl.textContent = 'कम से कम 4 अंकों का PIN डालें।';
-     errEl.classList.remove('hidden');
-   }
+ const errEl = document.getElementById('fp-error');
+ const btn = document.getElementById('fp-verify-btn');
+ const url = (DB.settings && DB.settings.sheetsSyncUrl ? DB.settings.sheetsSyncUrl : '').trim();
+
+ if (!otp || otp.length !== 6) {
+   if (errEl) { errEl.textContent = 'कृपया 6-अंकों का सही OTP डालें।'; errEl.classList.remove('hidden'); }
    return;
  }
- DB.settings.staffPin = newPin;
- saveDB(true);
- // Push to sheet without requiring active session by calling fetch directly if configured
- const url = (DB.settings.sheetsSyncUrl || '').trim();
- if (url && navigator.onLine) {
-   fetch(url, {
-     method: 'POST',
-     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-     body: JSON.stringify({ db: DB })
-   }).then(() => toast('नया PIN Google Sheet में भी सेव हो गया!')).catch(() => {});
+ if (!newPin || newPin.length < 4) {
+   if (errEl) { errEl.textContent = 'कम से कम 4 अंकों का नया PIN डालें।'; errEl.classList.remove('hidden'); }
+   return;
  }
- document.getElementById('modal-forgot-pin')?.classList.add('hidden');
- const passInp = document.getElementById('login-pass');
- if (passInp) passInp.value = newPin;
- toast(`Admin PIN रीसेट हो गया! अब नए PIN (${newPin}) से Login दबाएँ।`);
+ if (errEl) errEl.classList.add('hidden');
+ if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+
+ try {
+   const sep = url.includes('?') ? '&' : '?';
+   const reqUrl = url + sep + 'action=verify_otp&otp=' + encodeURIComponent(otp) + '&newPin=' + encodeURIComponent(newPin);
+   const res = await fetch(reqUrl, { method: 'GET' });
+   const data = await res.json();
+   if (data && data.ok) {
+     DB.settings.staffPin = newPin;
+     saveDB(true);
+     document.getElementById('modal-forgot-pin')?.classList.add('hidden');
+     const passInp = document.getElementById('login-pass');
+     if (passInp) passInp.value = newPin;
+     toast('Admin PIN Gmail OTP से सफलतापूर्वक रीसेट हो गया! अब Login दबाएँ।');
+   } else {
+     if (errEl) {
+       errEl.textContent = (data && data.error) || 'गलत या एक्सपायर OTP है।';
+       errEl.classList.remove('hidden');
+     }
+     if (btn) { btn.disabled = false; btn.textContent = 'Verify OTP & Reset PIN'; }
+   }
+ } catch (err) {
+   if (errEl) {
+     errEl.textContent = 'वेरिफ़ाई करने में नेटवर्क एरर आया।';
+     errEl.classList.remove('hidden');
+   }
+   if (btn) { btn.disabled = false; btn.textContent = 'Verify OTP & Reset PIN'; }
+ }
  }
 
  // Boot

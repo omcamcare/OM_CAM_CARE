@@ -646,6 +646,49 @@
  }
  }
 
+ function recalcJobSeq() {
+ const year = new Date().getFullYear();
+ const prefix = `OCC-${year}-`;
+ let maxNum = 0;
+ (DB.jobs || []).forEach(j => {
+ if (j.id && j.id.startsWith(prefix)) {
+ const n = parseInt(j.id.slice(prefix.length), 10);
+ if (!isNaN(n) && n > maxNum) maxNum = n;
+ }
+ });
+ DB.settings.lastJobSeq = maxNum;
+ }
+
+ function deleteSingleJob(jobId) {
+ if (!isAdmin()) {
+ toast('सिर्फ़ Admin ही जॉब डिलीट कर सकते हैं।', 'error');
+ return;
+ }
+ const job = (DB.jobs || []).find(j => j.id === jobId);
+ if (!job) return;
+ const cust = getCustomer(job.customerId);
+ const ok = confirm(`क्या आप वाकई Job ${job.id} (${cust.name} — ${job.brand} ${job.model}) को हमेशा के लिए डिलीट करना चाहते हैं?
+
+इससे जुड़ा रिकॉर्ड हट जाएगा और जॉब सीरियल नंबर अपने-आप पीछे (मौजूदा सबसे बड़े नंबर पर) सेट हो जाएगा।`);
+ if (!ok) return;
+
+ // Remove job and its linked records
+ DB.jobs = (DB.jobs || []).filter(j => j.id !== jobId);
+ if (DB.inspections) delete DB.inspections[jobId];
+ if (DB.estimates) delete DB.estimates[jobId];
+ if (DB.repairs) delete DB.repairs[jobId];
+ if (DB.deliveries) delete DB.deliveries[jobId];
+ if (DB.otps) delete DB.otps[jobId];
+ if (DB.photos) delete DB.photos[jobId];
+
+ // Recalculate sequence so next job continues from the highest remaining number
+ recalcJobSeq();
+
+ saveDB();
+ toast(`Job ${jobId} डिलीट हो गई। अगला Job ID: ${generateJobId()}`);
+ navigate('jobs');
+ }
+
  function getCustomer(customerId) {
  return DB.customers.find(c => c.id === customerId) || { id: '', name: 'Unknown', mobile: '', address: '' };
  }
@@ -2187,6 +2230,11 @@
  </button>
  <button onclick="openOtpModal('${job.id}', 'UNREPAIRED')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm">
  <i data-lucide="rotate-ccw" class="w-4 h-4"></i> UNREPAIRED RETURN
+ </button>
+ ` : ''}
+ ${isAdmin() ? `
+ <button onclick="deleteSingleJob('${job.id}')" class="px-3.5 py-2 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 shadow-sm" title="Delete this job (Admin Only)">
+ <i data-lucide="trash-2" class="w-4 h-4"></i> Delete Job
  </button>
  ` : ''}
  </div>
